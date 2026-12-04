@@ -1,5 +1,5 @@
 import { isSupabaseConfigured, publicSupabase as supabase } from '../lib/supabaseClient';
-import { estimatePublishedQuote, estimateDomesticRailLcl, estimateLocalStationLcl, nearbyReceivingWarehouseCandidates } from '../lib/publicQuotePricing';
+import { estimatePublishedQuote, estimateStationFallback, estimateDomesticRailLcl, estimateLocalStationLcl, nearbyReceivingWarehouseCandidates } from '../lib/publicQuotePricing';
 import { withRequestDeadline } from '../lib/requestDeadline';
 
 export async function getPublicQuoteEstimate(form) {
@@ -7,12 +7,27 @@ export async function getPublicQuoteEstimate(form) {
  return withRequestDeadline(async signal => {
   // The customer sees an approved rate first. When none exists, use only the limited
   // rail-only indicative dataset; the DB RPC hides supplier identities and purchase costs.
-  const approved=await supabase.rpc('freight_website_sale_rates').abortSignal(signal);
+  let approved=await supabase.rpc('freight_website_sale_rates_v2').abortSignal(signal);
+  if(['PGRST202','42883'].includes(approved.error?.code)){
+   // Safe during rollout: legacy FCL rows have no equipment and must not match.
+   approved=await supabase.rpc('freight_website_sale_rates').abortSignal(signal);
+  }
   if(approved.error)throw approved.error;
-  const primary=estimatePublishedQuote(form,approved.data||[]);
+  // This RPC only authorizes LCL rows with verified zero extra shipment fee.
+  const sales=(approved.data||[]).map(row=>row.transport==='lcl'?{...row,shipment_fee:0}:row);
+  const primary=estimatePublishedQuote(form,sales);
   if(primary)return primary;
+  if(form.containerType==='FCL'){
+   const stationSale=estimateStationFallback(form,sales);
+   if(stationSale)return stationSale;
+   const indicative=await supabase.rpc('freight_website_indicative_rates').abortSignal(signal);
+   if(indicative.error)throw indicative.error;
+   return estimatePublishedQuote(form,indicative.data)||estimateStationFallback(form,indicative.data);
+  }
   const completed=await supabase.rpc('freight_website_completed_lcl_rates').abortSignal(signal);
-  if(completed.error)throw completed.error;
+  const stationSale=estimateStationFallback(form,sales);
+  if(completed.error){if(stationSale)return stationSale;throw completed.error;}
+  let domesticError;
   if(form.containerType==='LCL'&&form.serviceScope==='door_to_station'&&Number(form.volume)>0&&Number(form.weight)>0){
     // The origin in a domestic linehaul price is the receiving warehouse city.
     // The customer's pickup city can be different (e.g. Taicang -> Shanghai).
@@ -23,7 +38,7 @@ export async function getPublicQuoteEstimate(form) {
         p_origin:distance.warehouseCity,
         p_volume:Number(form.volume),p_weight:Number(form.weight)
       }).abortSignal(signal);
-      if(domestic.error)throw domestic.error;
+      if(domestic.error)domesticError=domestic.error;
       const localForm={...form,pol:distance.warehouseCity};
       const combined=estimateDomesticRailLcl(localForm,completed.data||[],domestic.data||[])||
         estimateLocalStationLcl(localForm,completed.data||[]);
@@ -53,9 +68,13 @@ export async function getPublicQuoteEstimate(form) {
   }
   const completedQuote=estimatePublishedQuote(form,completed.data||[]);
   if(completedQuote)return completedQuote;
+  const stationReference=stationSale||estimateStationFallback(form,completed.data);
+  if(stationReference)return stationReference;
   const indicative=await supabase.rpc('freight_website_indicative_rates').abortSignal(signal);
   if(indicative.error)throw indicative.error;
-  return estimatePublishedQuote(form,indicative.data||[]);
+  const reference=estimatePublishedQuote(form,indicative.data)||estimateStationFallback(form,indicative.data);
+  if(!reference&&domesticError)throw domesticError;
+  return reference;
  });
 }
 
@@ -89,8 +108,11 @@ export async function getFclStationSuggestions(form){
   if(segments.error)throw segments.error;
   if(indicative.error)throw indicative.error;
   // This RPC returns only marked-up public reference figures, never supplier costs.
-  const safePlans=comparisons.error?[]:(comparisons.data||[]);
-  const enriched=await Promise.all((segments.data||[]).slice(0,12).map(async option=>{
+  const today=new Date().toISOString().slice(0,10);
+  const exact=row=>['SOC','COC'].includes(row.equipment)&&
+   (!form.equipment||row.equipment===form.equipment)&&(!form.containerSize||row.container===form.containerSize);
+  const safePlans=comparisons.error?[]:(comparisons.data||[]).filter(p=>exact(p)&&p.valid_until&&p.valid_until>=today);
+  const enriched=await Promise.all((segments.data||[]).filter(exact).slice(0,12).map(async option=>{
    // The trucking tariff identifies THREE distinct locations:
    // empty-container collection (quote origin), factory loading (loadingPlace),
    // and loaded-container rail drop-off (quote destination).

@@ -1,9 +1,14 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {checkLclCargoRestrictions,lclTermsZh,lclTermsEn} from '../src/lib/lclQuoteRestrictions.js';
-import { estimatePublishedQuote, estimateDomesticRailLcl, estimateLocalStationLcl, estimateCityCentrePickupDistance, nearbyReceivingWarehouseCandidates } from '../src/lib/publicQuotePricing.js';
+import { estimatePublishedQuote, estimateStationFallback, estimateDomesticRailLcl, estimateLocalStationLcl, estimateCityCentrePickupDistance, nearbyReceivingWarehouseCandidates } from '../src/lib/publicQuotePricing.js';
 
-const rows = [{id:'sale',status:'active',origin:'上海',destination:'汉堡',transport:'lcl',service_scope:'station',currency:'USD',unit_price_low:100,unit_price_high:120,minimum_charge:300,ratio:500,valid_until:'2026-11-30',public_note:'Indicative'}];
+const RealDate=Date;
+globalThis.Date=class extends RealDate {
+ constructor(...args){super(...(args.length?args:['2026-11-15T12:00:00Z']));}
+ static now(){return new RealDate('2026-11-15T12:00:00Z').getTime();}
+};
+const rows = [{id:'sale',status:'active',origin:'上海',destination:'汉堡',transport:'lcl',service_scope:'station',currency:'USD',unit_price_low:100,unit_price_high:120,minimum_charge:300,ratio:500,shipment_fee:0,valid_until:'2026-11-30',public_note:'Indicative'}];
 const result = estimatePublishedQuote({containerType:'LCL',pol:'Shanghai',pod:'Hamburg',volume:'5',weight:'1000'}, rows);
 assert.equal(result.low, 500);
 assert.equal(result.high, 600);
@@ -15,7 +20,7 @@ assert.equal(unitOnly.rateOnly, true);
 const volumeOnly = estimatePublishedQuote({containerType:'LCL',pol:'Shanghai',pod:'Hamburg',volume:'5',weight:''}, rows);
 assert.equal(volumeOnly.low, 100);
 assert.equal(volumeOnly.rateOnly,true);
-const fclRows=[{id:'fcl',status:'active',origin:'宁波',destination:'汉堡',transport:'fcl',service_scope:'station',container:'40HQ',currency:'USD',unit_price_low:9000,unit_price_high:9600,minimum_charge:0}];
+const fclRows=[{id:'fcl',status:'active',origin:'宁波',destination:'汉堡',transport:'fcl',service_scope:'station',container:'40HQ',equipment:'COC',valid_from:'2026-11-01',valid_until:'2026-11-30',currency:'USD',unit_price_low:9000,unit_price_high:9600,minimum_charge:0}];
 const fcl=estimatePublishedQuote({containerType:'FCL',pol:'Ningbo',pod:'Hamburg',containerSize:'',quantity:''},fclRows);
 assert.equal(fcl.low,9000);
 assert.equal(fcl.container,'40HQ');
@@ -218,7 +223,7 @@ assert.doesNotMatch(quotesUi,/内部采购价\}\} USD/);
 console.log('Public FCL compare surface uses marked-up reference prices, ranks complete segments and flags incomplete options.');
 
 assert.match(quotesUi,/\(status==='matched'\|\|status==='unmatched'\)/);
-assert.match(quotesUi,/if\(!result\)setContactOpen\(true\);if\(form\.containerType==='FCL'\)/);
+assert.match(quotesUi,/result\.stationFallback\|\|result\.partial\|\|result\.rateOnly\)setContactOpen\(true\)/);
 console.log('FCL route alternatives appear for direct rail results and missing through-rates alike.');
 
 const {fclQuoteTerms}=await import('../src/lib/fclQuoteTerms.js');
@@ -243,3 +248,20 @@ assert.match(quotesUi,/form\.containerType==='LCL'&&<details[^\n]*拼箱运输�
 assert.match(quotesUi,/form\.containerType==='FCL'&&<details[\s\S]{0,300}整柜报价注意事项（13条）/);
 assert.match(quotesUi,/填写提货地与目的地，查看可选运输方案和价格/);
 console.log('Quote UI: compact desktop grid and mode-specific FCL/LCL terms verified.');
+
+const zhengzhouWarsaw={...fclRows[0],origin:'郑州',destination:'华沙'};
+const pilot={containerType:'FCL',pol:'Zhengzhou',pod:'Warsaw',serviceScope:'port_to_port',containerSize:'40HQ',equipment:'COC',quantity:1};
+assert.equal(estimatePublishedQuote(pilot,[zhengzhouWarsaw]).equipment,'COC');
+for(const patch of [{equipment:undefined},{equipment:'SOC'},{container:'20GP'},{valid_until:'2026-11-14'},{valid_from:'2026-11-16',status:'indicative'},{valid_until:null}]){
+ assert.equal(estimatePublishedQuote(pilot,[{...zhengzhouWarsaw,...patch}]),null);
+}
+assert.equal(estimatePublishedQuote({...pilot,equipment:''},[{...zhengzhouWarsaw,equipment:undefined}]),null);
+const station=estimateStationFallback({...pilot,serviceScope:'door_to_station'},[zhengzhouWarsaw]);
+assert.equal(station.serviceScope,'port_to_port');
+assert.equal(station.stationFallback,true);
+const warsaw={...confirmedLcl[0],destination:'华沙',unit_price_low:176,unit_price_high:176,shipment_fee:100};
+const xianWarsaw={containerType:'LCL',pol:'西安',pod:'华沙',volume:2,weight:800};
+assert.equal(estimatePublishedQuote(xianWarsaw,[warsaw]).low,452);
+assert.equal(estimatePublishedQuote(xianWarsaw,[{...warsaw,shipment_fee:null}]).rateOnly,true);
+assert.match(endpoint,/freight_website_sale_rates_v2/);
+console.log('Warsaw regressions: 452 USD LCL and strict, unexpired FCL station matches.');

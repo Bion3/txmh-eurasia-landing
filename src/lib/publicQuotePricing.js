@@ -28,7 +28,7 @@ export function estimatePublishedQuote(form, rows) {
     placeMatches(row.origin, form.pol) &&
     placeMatches(row.destination, form.pod) &&
     (transport !== 'fcl' || !form.containerSize || row.container === form.containerSize) &&
-    (transport !== 'fcl' || !form.equipment || !row.equipment || row.equipment === form.equipment)
+    (transport !== 'fcl' || (['SOC','COC'].includes(row.equipment) && (!form.equipment || row.equipment === form.equipment)))
   );
   const today = new Date().toISOString().slice(0, 10);
   const quote = candidates.sort((a,b)=>{
@@ -37,7 +37,8 @@ export function estimatePublishedQuote(form, rows) {
   }).find((row) => {
     const low = Number(row.unit_price_low), high = Number(row.unit_price_high);
     return ['active','indicative'].includes(row.status) &&
-      (row.status==='indicative' || !row.valid_from || row.valid_from <= today) &&
+      (transport!=='fcl' || (row.valid_from && row.valid_until)) &&
+      (!row.valid_from || row.valid_from <= today) &&
       (!row.valid_until || row.valid_until >= today) &&
       Number.isFinite(low) && low > 0 && Number.isFinite(high) && high >= low &&
       Number.isFinite(Number(row.minimum_charge ?? 0)) && Number(row.minimum_charge ?? 0) >= 0 &&
@@ -49,8 +50,9 @@ export function estimatePublishedQuote(form, rows) {
     const quantity = Math.max(volume > 0 ? volume : 0, weight > 0 ? weight / ratio : 0);
     if ((form.volume !== '' && form.volume != null && (!Number.isFinite(volume) || volume <= 0)) ||
         (form.weight !== '' && form.weight != null && (!Number.isFinite(weight) || weight <= 0))) return null;
-    if (quote.rate_only || !(Number.isFinite(volume) && volume > 0 && Number.isFinite(weight) && weight > 0)) return {
+    if (quote.rate_only || quote.shipment_fee==null || !(Number.isFinite(volume) && volume > 0 && Number.isFinite(weight) && weight > 0)) return {
       quoteId: quote.id,
+      serviceScope: requestedScope,
       currency: quote.currency,
       low: Number(quote.unit_price_low),
       high: Number(quote.unit_price_high),
@@ -69,6 +71,7 @@ export function estimatePublishedQuote(form, rows) {
     const hasConfirmedFees=quote.shipment_fee!==undefined&&quote.shipment_fee!==null;
     return {
       quoteId: quote.id,
+      serviceScope: requestedScope,
       currency: quote.currency,
       low: Math.max(quantity * Number(quote.unit_price_low), Number(quote.minimum_charge || 0))+shipmentFee,
       high: Math.max(quantity * Number(quote.unit_price_high), Number(quote.minimum_charge || 0))+shipmentFee,
@@ -89,6 +92,7 @@ export function estimatePublishedQuote(form, rows) {
   if (!Number.isInteger(quantity) || quantity < 1) return null;
   return {
     quoteId: quote.id,
+    serviceScope: requestedScope,
     currency: quote.currency,
     low: Math.max(quantity * Number(quote.unit_price_low), Number(quote.minimum_charge || 0)),
     high: Math.max(quantity * Number(quote.unit_price_high), Number(quote.minimum_charge || 0)),
@@ -105,6 +109,14 @@ export function estimatePublishedQuote(form, rows) {
 }
 
 
+// A station match is useful for a door request, but never represents pickup or all-in freight.
+export function estimateStationFallback(form, rows) {
+ if(form.serviceScope!=='door_to_station')return null;
+ const rail=estimatePublishedQuote({...form,serviceScope:'port_to_port'},rows);
+ return rail?{...rail,stationFallback:true}:null;
+}
+
+
 export function estimateDomesticRailLcl(form, railRows, domesticRows) {
  if(form.containerType!=='LCL'||form.serviceScope!=='door_to_station')return null;
  const volume=Number(form.volume),weight=Number(form.weight);
@@ -117,7 +129,7 @@ export function estimateDomesticRailLcl(form, railRows, domesticRows) {
   const domesticUsd=Number(domestic.amount_usd);
   const validUntil=[domestic.valid_until,rail.validUntil].filter(Boolean).sort()[0]||null;
   candidates.push({
-   ...rail,low:Math.round((rail.low+domesticUsd)*100)/100,
+   ...rail,serviceScope:'door_to_station',low:Math.round((rail.low+domesticUsd)*100)/100,
    high:Math.round((rail.high+domesticUsd)*100)/100,
    partial:true,railSubtotal:false,
    domesticLinehaul:domesticUsd,
@@ -219,7 +231,7 @@ export function estimateLocalStationLcl(form,railRows){
  const rail=estimatePublishedQuote({...form,pol:from,serviceScope:'port_to_port'},railRows);
  if(!rail||rail.rateOnly||rail.railSubtotal!==true)return null;
  const distance=estimateCityCentrePickupDistance(from,from);
- return {...rail,partial:true,railSubtotal:false,domesticLinehaul:0,domesticLinehaulIncluded:false,
+ return {...rail,serviceScope:'door_to_station',partial:true,railSubtotal:false,domesticLinehaul:0,domesticLinehaulIncluded:false,
   railwaySubtotal:rail.low,consolidationStation:from,receivingWarehouseCity:from,pickupDistance:distance,
   missingCosts:['门点提货和实际收货仓位置待确认','目的地服务和未包含的附加费用'],
   note:'按同城集货站的已确认铁路运费试算；同城城市中心距离并非实际仓库路程，门点提货须确认。'};
