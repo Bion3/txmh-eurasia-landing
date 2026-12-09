@@ -34,7 +34,8 @@
     "deploy:supabase:build": "node scripts/deploy-supabase-bundle.mjs --build-only",
     "deploy:supabase": "node scripts/deploy-supabase-bundle.mjs",
     "deploy:supabase:dry-run": "node scripts/deploy-supabase-bundle.mjs --dry-run",
-    "deploy:supabase:verify": "npm run check:supabase:schema && npm run check:supabase"
+    "deploy:supabase:verify": "npm run check:supabase:schema && npm run check:supabase",
+    "check:unified-quote-db": "node scripts/check-unified-quote-db.mjs"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
@@ -46,6 +47,7 @@
   },
   "devDependencies": {
     "@babel/types": "^7.29.0",
+    "@electric-sql/pglite": "0.3.15",
     "@vitejs/plugin-react": "^4.3.1",
     "autoprefixer": "^10.4.27",
     "postcss": "^8.5.8",

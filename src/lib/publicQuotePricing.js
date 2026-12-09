@@ -15,34 +15,37 @@ function placeMatches(quoted, requested) {
   return left.some((item) => right.includes(item));
 }
 
-export function estimatePublishedQuote(form, rows) {
+export function beijingQuoteDate(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+}
+
+export function normalizePublishedPlace(value) {
+    const text=String(value||'').trim().toLowerCase().replace(/[（(](铁路站|铁路货站|铁路场站|rail terminal|rail station|货运站)[）)]$/i,'').replace(/市$/,'');
+    return aliases.get(text) || text.replace(/[\s’']/g,'');
+}
+
+export function estimatePublishedQuote(form, rows, today = beijingQuoteDate()) {
   if (!['FCL', 'LCL'].includes(form.containerType)) return null;
   const scope = value => ({station:'port_to_port',door:'door_to_station'}[value] || value);
   const requestedScope = scope(form.serviceScope || 'port_to_port');
   if (!['port_to_port','door_to_station'].includes(requestedScope)) return null;
-  const shipmentType = ['FBA', 'DDP'].includes(form.containerType) ? 'LCL' : form.containerType;
-  const transport = shipmentType === 'FCL' ? 'fcl' : 'lcl';
-  const candidates = (rows || []).filter((row) =>
-    row.transport === transport &&
-    scope(row.service_scope) === requestedScope &&
-    placeMatches(row.origin, form.pol) &&
-    placeMatches(row.destination, form.pod) &&
-    (transport !== 'fcl' || !form.containerSize || row.container === form.containerSize) &&
-    (transport !== 'fcl' || !form.equipment || !row.equipment || row.equipment === form.equipment)
-  );
-  const today = new Date().toISOString().slice(0, 10);
-  const quote = candidates.sort((a,b)=>{
-    const aRank=a.status==='active'?0:1,bRank=b.status==='active'?0:1;
-    return aRank-bRank||Number(a.unit_price_low)-Number(b.unit_price_low);
-  }).find((row) => {
+  const transport = form.containerType === 'FCL' ? 'fcl' : 'lcl';
+  if (transport === 'fcl' && (!['20GP','40HQ','45HQ'].includes(form.containerSize) || !['COC','SOC'].includes(form.equipment))) return null;
+  const candidates = (rows || []).filter(row => {
     const low = Number(row.unit_price_low), high = Number(row.unit_price_high);
-    return ['active','indicative'].includes(row.status) &&
-      (row.status==='indicative' || !row.valid_from || row.valid_from <= today) &&
-      (!row.valid_until || row.valid_until >= today) &&
+    return row.transport === transport && ['active','indicative'].includes(row.status) &&
+      scope(row.service_scope) === requestedScope &&
+      normalizePublishedPlace(row.origin) === normalizePublishedPlace(form.pol) &&
+      normalizePublishedPlace(row.destination) === normalizePublishedPlace(form.pod) &&
+      (transport !== 'fcl' || row.container === form.containerSize && row.equipment === form.equipment) &&
+      row.valid_from && row.valid_from <= today && row.valid_until && row.valid_until >= today &&
       Number.isFinite(low) && low > 0 && Number.isFinite(high) && high >= low &&
       Number.isFinite(Number(row.minimum_charge ?? 0)) && Number(row.minimum_charge ?? 0) >= 0 &&
-      (transport !== 'lcl' || (Number.isFinite(Number(row.ratio)) && Number(row.ratio) > 0));
+      Number.isFinite(Number(row.shipment_fee ?? 0)) && Number(row.shipment_fee ?? 0) >= 0 &&
+      (transport !== 'lcl' || Number.isFinite(Number(row.ratio)) && Number(row.ratio) > 0);
   });
+  // No lowest-price tie-break: conflicting public terms require manual confirmation.
+  const quote = candidates.length === 1 ? candidates[0] : null;
   if (!quote) return null;
   if (transport === 'lcl') {
     const volume = Number(form.volume), weight = Number(form.weight), ratio = Number(quote.ratio);
@@ -74,6 +77,7 @@ export function estimatePublishedQuote(form, rows) {
       high: Math.max(quantity * Number(quote.unit_price_high), Number(quote.minimum_charge || 0))+shipmentFee,
       quantity,
       shipmentFee,
+      minimumCharge:Number(quote.minimum_charge||0),
       hasConfirmedFees,
       unitPrice:Number(quote.unit_price_low),
       railSubtotal:hasConfirmedFees,
@@ -90,8 +94,10 @@ export function estimatePublishedQuote(form, rows) {
   return {
     quoteId: quote.id,
     currency: quote.currency,
-    low: Math.max(quantity * Number(quote.unit_price_low), Number(quote.minimum_charge || 0)),
-    high: Math.max(quantity * Number(quote.unit_price_high), Number(quote.minimum_charge || 0)),
+    low: Math.max(quantity * Number(quote.unit_price_low), Number(quote.minimum_charge || 0))+Number(quote.shipment_fee||0),
+    high: Math.max(quantity * Number(quote.unit_price_high), Number(quote.minimum_charge || 0))+Number(quote.shipment_fee||0),
+    shipmentFee:Number(quote.shipment_fee||0),
+    minimumCharge:Number(quote.minimum_charge||0),
     quantity,
     unit: 'container',
     container: quote.container || null,

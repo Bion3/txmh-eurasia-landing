@@ -1,8 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
 import {destinationRegion,destinationRegions} from '../lib/destinationRegions';
 import {originAreas,originCitiesByArea} from '../lib/originCities';
-import {useLocation} from 'react-router';
-import {getPublicQuoteEstimate,getPricedDestinationChoices,getFclStationSuggestions} from '../api/publicQuotes';
+import {Link,useLocation} from 'react-router';
+import {getPublicQuoteEstimate,getPricedDestinationChoices} from '../api/publicQuotes';
 import {checkLclCargoRestrictions,lclTermsZh,lclTermsEn} from '../lib/lclQuoteRestrictions';
 import {fclQuoteTerms} from '../lib/fclQuoteTerms';
 import {leadsApi} from '../api/leads';
@@ -17,11 +17,8 @@ const bilingualNames={
 };
 const englishLabel=(value)=>{const source=String(value||'');let output=source;for(const [cn,en] of Object.entries(bilingualNames).sort((a,b)=>b[0].length-a[0].length)){output=output.split(cn).join(en)}return output===source?source:output+' / '+source};
 
-const empty = {pol:'',loadingArea:'',emptyPickupCity:'',pod:'',containerType:'FCL',containerSize:'',equipment:'',quantity:'',volume:'',weight:'',pieceLength:'',pieceWidth:'',pieceHeight:'',pieceWeight:'',cargoRisk:'unspecified',serviceScope:'port_to_port',cargo:'',notes:'',name:'',contact:''};
-// A city is a pickup location unless the customer explicitly names a rail terminal.
-// Do not infer that a city-level price includes door pickup.
-const isRailTerminal=(value)=>/铁路站|铁路货站|铁路场站|rail terminal|rail station|货运站|站到站/i.test(String(value||''));
-const inferredScope=(origin)=>isRailTerminal(origin)?'port_to_port':'door_to_station';
+const empty = {pol:'',loadingArea:'',emptyPickupCity:'',pod:'',containerType:'FCL',containerSize:'',equipment:'',quantity:'',volume:'',weight:'',pieceLength:'',pieceWidth:'',pieceHeight:'',pieceWeight:'',cargoRisk:'unspecified',serviceScope:'',cargo:'',notes:'',name:'',contact:''};
+const quoteScope=scope=>['port_to_port','door_to_station'].includes(scope)?scope:'';
 const inputClass='w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
 export default function PublicQuoteFlow({locale='en'}) {
  const zh=locale==='zh', t=(a,b)=>zh?a:b;
@@ -33,7 +30,6 @@ export default function PublicQuoteFlow({locale='en'}) {
  const pendingPayload=useRef(null);
  const [loadingSeconds,setLoadingSeconds]=useState(0);
  useEffect(()=>{if(status!=='loading'){setLoadingSeconds(0);return undefined;}const started=Date.now();const timer=window.setInterval(()=>setLoadingSeconds(Math.floor((Date.now()-started)/1000)),1000);return ()=>window.clearInterval(timer);},[status]);
- const [stationSuggestions,setStationSuggestions]=useState([]);
  const [resolvedScope,setResolvedScope]=useState(null);
  const [originArea,setOriginArea]=useState('all');
  const [originFocused,setOriginFocused]=useState(false);
@@ -65,24 +61,26 @@ export default function PublicQuoteFlow({locale='en'}) {
   if(params.has('destination'))values.pod=params.get('destination');
   if(['FBA','DDP'].includes(values.containerType))values.containerType='LCL';
   // Legacy links and saved drafts must not silently activate unsupported services.
-  values.serviceScope=inferredScope(values.pol||form.pol);
+  if ('serviceScope' in values) values.serviceScope=quoteScope(values.serviceScope);
   if(Object.keys(values).length)setForm(old=>({...old,...values}));
-  pendingPayload.current=null;setSaved(null);revision.current++;setStatus('idle');setEstimate(null);setResolvedScope(null);setContactOpen(false);setStationSuggestions([]);
+  pendingPayload.current=null;setSaved(null);revision.current++;setStatus('idle');setEstimate(null);setResolvedScope(null);setContactOpen(false);
  },[location.search]);
- function change(key,value){pendingPayload.current=null;setSaved(null);setForm(old=>key==='containerType'&&old.containerType!==value?{...old,containerType:value,pod:'',loadingArea:'',emptyPickupCity:''}:key==='pol'&&old.pol!==value?{...old,pol:value,loadingArea:'',emptyPickupCity:''}:{...old,[key]:value});setMessage('');if(!['name','contact','notes'].includes(key)){revision.current++;setEstimate(null);setResolvedScope(null);setStatus('idle');setContactOpen(false);setStationSuggestions([]);}}
+ function change(key,value){pendingPayload.current=null;setSaved(null);setForm(old=>key==='containerType'&&old.containerType!==value?{...old,containerType:value,pod:'',loadingArea:'',emptyPickupCity:''}:key==='pol'&&old.pol!==value?{...old,pol:value,loadingArea:'',emptyPickupCity:''}:{...old,[key]:value});setMessage('');if(!['name','contact','notes'].includes(key)){revision.current++;setEstimate(null);setResolvedScope(null);setStatus('idle');setContactOpen(false);}}
  async function calculate(event){
-  event.preventDefault();pendingPayload.current=null;setSaved(null);const current=++revision.current;setMessage('');setEstimate(null);setResolvedScope(null);setContactOpen(false);setStationSuggestions([]);
+  event.preventDefault();pendingPayload.current=null;setSaved(null);const current=++revision.current;setMessage('');setEstimate(null);setResolvedScope(null);setContactOpen(false);
+  if(!quoteScope(form.serviceScope))return setMessage(t('请先选择站到站或门到站。','Choose station-to-station or door-to-station.'));
   if(!form.pol.trim()||!form.pod.trim())return setMessage(t('请填写起始地和目的地。','Enter origin and destination.'));
   if(form.containerType==='FCL'&&form.quantity!==''&&(!Number.isInteger(Number(form.quantity))||Number(form.quantity)<1))return setMessage(t('箱量须为正整数。','Container quantity must be a positive integer.'));
+  if(form.containerType==='FCL'&&(!['20GP','40HQ','45HQ'].includes(form.containerSize)||!['COC','SOC'].includes(form.equipment))){setStatus('unmatched');setContactOpen(true);setMessage(t('请明确箱型和 SOC/COC 后查看价格，也可先保存询价。','Choose a container size and SOC/COC for pricing, or save an inquiry.'));return;}
   const restrictions=checkLclCargoRestrictions(form);
   if(restrictions.manualRequired){setStatus('restricted');setMessage(t('这票货物触发特殊装载或加价条件，需要人工确认，暂不显示可能漏费的自动报价。','This cargo requires special handling or rate confirmation. Automatic pricing is withheld to avoid omitted fees.'));setContactOpen(true);return;}
   setStatus('loading');
   try{
-   const scope=inferredScope(form.pol);
+   const scope=quoteScope(form.serviceScope);
    const quoteForm={...form,serviceScope:scope};
    const result=await getPublicQuoteEstimate(quoteForm);
    if(current!==revision.current)return;
-   setResolvedScope(scope);setEstimate(result);if(!result)setContactOpen(true);if(form.containerType==='FCL'){const suggestions=await getFclStationSuggestions(form).catch(()=>[]);if(current===revision.current)setStationSuggestions(suggestions);}if(current===revision.current)setStatus(result?'matched':'unmatched');
+   setResolvedScope(scope);setEstimate(result);if(!result)setContactOpen(true);if(current===revision.current)setStatus(result?'matched':'unmatched');
   }
   catch{if(current!==revision.current)return;setStatus('error');setContactOpen(true);}
  }
@@ -93,11 +91,11 @@ export default function PublicQuoteFlow({locale='en'}) {
   const contact=form.contact.trim(), email=contact.includes('@');
   if(!form.name.trim()||!(email?/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact):contact.replace(/\D/g,'').length>=5))return setMessage(t('请填写姓名和有效邮箱或电话。','Enter your name and a valid email or phone number.'));
   if(form.containerType==='LCL'&&(!(Number(form.volume)>0)||!(Number(form.weight)>0))){setContactOpen(true);return setMessage(t('拼箱询价必须填写货物体积（CBM）和毛重（KG），请补全后提交。','LCL inquiries require cargo volume (CBM) and gross weight (KG). Please complete both fields.'));}
-  if(form.containerType==='FCL'&&!(Number(form.quantity)>0)){setContactOpen(true);return setMessage(t('整箱询价请填写箱量。','Please enter the number of containers.'));}
+  if(form.containerType==='FCL'&&(!Number.isInteger(Number(form.quantity||1))||!(Number(form.quantity||1)>0))){setContactOpen(true);return setMessage(t('整箱询价请填写箱量。','Please enter the number of containers.'));}
   if(!form.pol.trim()||!form.pod.trim()){setContactOpen(true);return setMessage(t('请填写起运地和目的站。','Please enter origin and destination.'));}
   submitting.current=true;setSending(true);setMessage('');
   try{
-   pendingPayload.current ??= {...captureAcquisitionAttribution({defaultSourceType:'website_form',touchpoint:'unified_quote'}).leadFields,contact_name:form.name.trim(),company_name:form.name.trim(),email:email?contact:null,phone:email?null:contact,origin:form.pol,destination:form.pod,cargo_desc:form.cargo||null,volume_cbm:Number(form.volume)||0,weight_kg:Number(form.weight)||0,source_type:'website_form',transport_mode_interest:'rail',shipment_type_interest:form.containerType==='FCL'?'FCL':'LCL',status:'new',message:JSON.stringify({inquiryIntent:notify?'consult':'save_only',source:location.pathname,service:form.containerType,scope:resolvedScope||inferredScope(form.pol),container:form.containerSize||'auto',equipment:form.equipment||'auto',quantity:form.quantity||1,loadingArea:form.loadingArea||null,emptyPickupCity:form.emptyPickupCity||null,notes:form.notes,cargoRisk:form.cargoRisk,pieceDimensions:{lengthM:form.pieceLength,widthM:form.pieceWidth,heightM:form.pieceHeight,weightKg:form.pieceWeight},reviewFlags:checkLclCargoRestrictions(form).reasons,estimate:estimate?{quoteId:estimate.quoteId,currency:estimate.currency,low:estimate.low,high:estimate.high,rateOnly:estimate.rateOnly,railSubtotal:estimate.railSubtotal,partial:estimate.partial,shipmentFee:estimate.shipmentFee,optionalPickup:estimate.optionalPickup,pickupDistance:estimate.pickupDistance,missingCosts:estimate.missingCosts,indicative:estimate.indicative,validFrom:estimate.validFrom,validUntil:estimate.validUntil,quantity:estimate.quantity,unit:estimate.unit,unitPrice:estimate.unitPrice,railQty:estimate.railQty,railwaySubtotal:estimate.railwaySubtotal,domesticLinehaul:estimate.domesticLinehaul,domesticLinehaulIncluded:estimate.domesticLinehaulIncluded,consolidationStation:estimate.consolidationStation,receivingWarehouseCity:estimate.receivingWarehouseCity,note:estimate.note}:null,stationPlans:visiblePlans.map(p=>({station:p.rail_station,container:p.container,equipment:p.equipment,usdPerContainer:p.sale_reference_usd,covered:p.covered_segments,missing:p.missing_segments}))})};
+   pendingPayload.current ??= {...captureAcquisitionAttribution({defaultSourceType:'website_form',touchpoint:'unified_quote'}).leadFields,contact_name:form.name.trim(),company_name:form.name.trim(),email:email?contact:null,phone:email?null:contact,origin:form.pol,destination:form.pod,cargo_desc:form.cargo||null,volume_cbm:Number(form.volume)||0,weight_kg:Number(form.weight)||0,source_type:'website_form',transport_mode_interest:'rail',shipment_type_interest:form.containerType==='FCL'?'FCL':'LCL',status:'new',message:JSON.stringify({inquiryIntent:notify?'consult':'save_only',source:location.pathname,service:form.containerType,scope:resolvedScope||quoteScope(form.serviceScope),container:form.containerSize||'auto',equipment:form.equipment||'auto',quantity:form.quantity||1,loadingArea:form.loadingArea||null,emptyPickupCity:form.emptyPickupCity||null,notes:form.notes,cargoRisk:form.cargoRisk,pieceDimensions:{lengthM:form.pieceLength,widthM:form.pieceWidth,heightM:form.pieceHeight,weightKg:form.pieceWeight},reviewFlags:checkLclCargoRestrictions(form).reasons,estimate:estimate?{quoteId:estimate.quoteId,currency:estimate.currency,low:estimate.low,high:estimate.high,rateOnly:estimate.rateOnly,railSubtotal:estimate.railSubtotal,partial:estimate.partial,shipmentFee:estimate.shipmentFee,optionalPickup:estimate.optionalPickup,pickupDistance:estimate.pickupDistance,missingCosts:estimate.missingCosts,indicative:estimate.indicative,validFrom:estimate.validFrom,validUntil:estimate.validUntil,quantity:estimate.quantity,unit:estimate.unit,unitPrice:estimate.unitPrice,railQty:estimate.railQty,railwaySubtotal:estimate.railwaySubtotal,domesticLinehaul:estimate.domesticLinehaul,domesticLinehaulIncluded:estimate.domesticLinehaulIncluded,consolidationStation:estimate.consolidationStation,receivingWarehouseCity:estimate.receivingWarehouseCity,note:estimate.note}:null})};
    const inquiry=saved || (await leadsApi.createPublic(pendingPayload.current,{notify:false})).data;
    if(current!==revision.current)return;
    setSaved(inquiry);
@@ -110,19 +108,10 @@ export default function PublicQuoteFlow({locale='en'}) {
   }catch{setMessage(t('提交结果未确认，信息已保留。请稍后重试或联系销售。','Submission is unconfirmed. Your details are preserved; retry later or contact sales.'));}
   finally{submitting.current=false;setSending(false);}
  }
-     const candidates=stationSuggestions.flatMap(s=>s.quotePlans||[]).filter(p=>Number(p.sale_reference_usd)>0)
-      .filter(p=>!form.equipment||p.equipment===form.equipment)
-      .sort((a,b)=>Number(b.estimate_status==='segment_covered')-Number(a.estimate_status==='segment_covered')
-       ||Number(a.sale_reference_usd)-Number(b.sale_reference_usd));
-     // Show one best eligible option per railway departure station, not repeated
-     // factory loading-area and equipment variants.
-     const seen=new Set();
-     const visiblePlans=candidates.filter(p=>{const key=String(p.rail_station||'').trim();if(seen.has(key))return false;seen.add(key);return true;}).slice(0,5);
-
  const fields=(key,label,props={})=><label className="grid gap-1.5 text-sm font-medium text-slate-700"><span>{label}</span><input className={inputClass} value={form[key]} onChange={e=>change(key,e.target.value)} {...props}/></label>;
  return <section id="public-quote" className="mx-auto max-w-6xl rounded-2xl border border-slate-200 bg-white p-4 shadow-lg shadow-slate-900/10 sm:p-6 lg:p-7">
   <h1 className="text-2xl font-bold text-slate-950">{t('获取运费报价','Get a freight quote')}</h1>
-  <p className="mt-2 text-sm text-slate-500">{t('填写提货地与目的地，查看可选运输方案和价格。','Enter pickup and destination to compare available routes and prices.')}</p>
+  <p className="mt-2 text-sm text-slate-500">{t('选择服务范围，查看已发布运费。','Choose a service scope to check published rates.')}</p>
   <form onSubmit={calculate} className="mt-4"><fieldset disabled={sending} className="space-y-3">
    <fieldset disabled={sending} className="grid grid-cols-2 gap-2" aria-label={t('选择运输方式','Choose shipment type')}>
     {[
@@ -183,19 +172,19 @@ export default function PublicQuoteFlow({locale='en'}) {
     </div>
     {form.containerType==='FCL'?
       <><label className="grid gap-1.5 text-sm font-medium text-slate-700"><span>{t('箱型','Container size')}</span><select className={inputClass} value={form.containerSize} onChange={e=>change('containerSize',e.target.value)}><option value="">{t('自动匹配箱型','Auto match size')}</option>{['40HQ','40GP','20GP','45HQ'].map(value=><option key={value} value={value}>{value}</option>)}</select></label>
-      <label className="grid gap-1.5 text-sm font-medium text-slate-700"><span>{t('用箱方式','SOC / COC')}</span><select className={inputClass} value={form.equipment} onChange={e=>change('equipment',e.target.value)}><option value="">{t('自动匹配','Auto match')}</option><option value="SOC">SOC</option><option value="COC">COC</option></select></label>
+      <label className="grid gap-1.5 text-sm font-medium text-slate-700"><span>{t('用箱方式','SOC / COC')}</span><select className={inputClass} value={form.equipment} onChange={e=>change('equipment',e.target.value)}><option value="">{t('请选择','Select')}</option><option value="SOC">SOC</option><option value="COC">COC</option></select></label>
       {fields('quantity',t('箱量（默认1箱）','Quantity (default 1)'),{type:'number',min:1,step:1})}
       </>:
       <>{fields('volume',t('货物体积 CBM','Volume · CBM'),{type:'number',min:'0.001',step:'any'})}{fields('weight',t('毛重 KG','Gross weight · KG'),{type:'number',min:'0.001',step:'any'})}</>}
    </fieldset>
 
-   <p className="text-xs text-slate-500">{t('服务范围根据起运地自动判断；提货费是否包含以报价明细为准。FBA、DDP 暂不提供在线报价。','Service scope is inferred from origin. Pickup charges are included only when explicitly shown. FBA and DDP online quotes are not available.')}</p>
+   <label className="grid gap-1.5 text-sm font-medium text-slate-700"><span>{t('服务范围','Service scope')}</span><select className={inputClass} value={quoteScope(form.serviceScope)} onChange={e=>change('serviceScope',e.target.value)}><option value="">{t('选择范围','Choose scope')}</option><option value="port_to_port">{t('站到站','Station to station')}</option><option value="door_to_station">{t('门到站','Door to station')}</option></select></label>
+   <p className="text-xs text-slate-500">{t('门到站仅在有独立已发布门点价时出价；站到站不含提货。','Door-to-station pricing requires an approved door rate; station pricing excludes pickup.')}</p>
    <details className="rounded-xl bg-slate-50 px-4 py-3"><summary className="cursor-pointer text-sm text-slate-600">{t('更多信息（选填）','More details (optional)')}</summary><div className="mt-4 grid gap-4 sm:grid-cols-2">
     {form.containerType==='FCL'&&<>
       <label className="grid gap-1.5 text-sm font-medium text-slate-700"><span>{t('工厂装箱区县（选填）','Factory loading area (optional)')}</span>
-       <input className={inputClass} list="eurasiago-fcl-loading-areas" value={form.loadingArea} onChange={e=>change('loadingArea',e.target.value)}
+       <input className={inputClass}  value={form.loadingArea} onChange={e=>change('loadingArea',e.target.value)}
         placeholder={t('如：上海市,浦东新区','e.g. Shanghai, Pudong')}/>
-       <datalist id="eurasiago-fcl-loading-areas">{[...new Set(stationSuggestions.flatMap(x=>(x.truckingLocations||[]).map(y=>y.loading_area)))].map(a=><option key={a} value={a}/>)}</datalist>
       </label>
       {fields('emptyPickupCity',t('空箱提箱城市（选填）','Empty-container pickup city (optional)'),{placeholder:t('如：上海；留空自动筛选','e.g. Shanghai; leave blank for options')})}
 
@@ -218,45 +207,22 @@ export default function PublicQuoteFlow({locale='en'}) {
    {form.containerType==='LCL'&&checkLclCargoRestrictions(form).manualRequired&&<div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"><strong>{t('特殊货物：需要人工确认','Special cargo: manual review required')}</strong><ul className="mt-2 list-disc space-y-1 pl-5">{checkLclCargoRestrictions(form).notices.map((line,i)=><li key={i}>{zh?line:({bulkShipment:lclTermsEn[0],oversizePiece:lclTermsEn[2],excludedCargo:lclTermsEn[6],specialCargo:lclTermsEn[5]})[checkLclCargoRestrictions(form).reasons[i]]}</li>)}</ul></div>}
    {form.containerType==='LCL'&&<details className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><summary className="cursor-pointer text-sm font-medium text-slate-700">{t('拼箱运输须知（7条）','LCL shipping notes (7 points)')}</summary><ol className="mt-3 list-decimal space-y-2 pl-5 text-xs leading-6 text-slate-600">{(zh?lclTermsZh:lclTermsEn).map((term,i)=><li key={i}>{term}</li>)}</ol><p className="mt-2 text-xs text-slate-500">{t('超限与特殊货物需人工确认；商检、查验及额外作业费不包含在自动参考价中。','Oversize and special cargo require approval; inspections and extra handling are not included in automated reference rates.')}</p></details>}
    <button disabled={status==='loading'||sending} className="w-full rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50">{status==='loading'?t('正在匹配报价…','Matching rates…'):t('查看价格','Check price')}</button>
-   {status==='loading'&&<div role="status" aria-live="polite" className="mt-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900"><span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-600 border-t-transparent align-middle"/> <span className="ml-2">{loadingSeconds<4?t('正在查询可用线路和成本…','Checking routes and costs…'):loadingSeconds<10?t('正在核对费用组合，请稍候…','Verifying cost components, please wait…'):t('查询耗时较长，仍在处理，请勿重复点击。','This is taking longer than expected. Still working; please do not resubmit.')}</span><span className="ml-2 text-xs">{loadingSeconds}s</span></div>}
+   {status==='loading'&&<div role="status" aria-live="polite" className="mt-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900"><span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-600 border-t-transparent align-middle"/> <span className="ml-2">{loadingSeconds<4?t('正在查询已发布运费…','Checking published rates…'):loadingSeconds<10?t('正在核对费用组合，请稍候…','Verifying cost components, please wait…'):t('查询耗时较长，仍在处理，请勿重复点击。','This is taking longer than expected. Still working; please do not resubmit.')}</span><span className="ml-2 text-xs">{loadingSeconds}s</span></div>}
   </fieldset></form>
   <div aria-live="polite" className="mt-4">
-   {estimate&&resolvedScope==='door_to_station'&&!estimate.partial&&<p className="mb-2 text-xs text-amber-700">{t('当前报价不保证包含上门提货费；请以费用明细为准。','This quote does not guarantee pickup charges; check included items.')}</p>}
-   {estimate&&!(form.containerType==='FCL'&&stationSuggestions.some(s=>(s.quotePlans||[]).length>0))&&<div className="rounded-xl bg-blue-50 p-5"><div className="text-sm text-blue-800">{estimate.rateOnly?t('铁路参考单价（非总价）','Rail-only unit reference (not a total)'):estimate.partial?t('已匹配费用组合（非全程总价）','Matched cost components (not door-to-door total)'):estimate.railSubtotal?t('铁路拼箱费用小计（不含国内和目的地费用）','Rail LCL subtotal (excluding local and destination charges)'):estimate.indicative?t('铁路站到站预估运费','Indicative station-to-station rail freight'):t('参考运费','Indicative freight')}</div><div className="mt-1 text-3xl font-bold text-blue-950">{estimate.currency} {estimate.low.toLocaleString(undefined,{maximumFractionDigits:2})}{estimate.high!==estimate.low?`–${estimate.high.toLocaleString(undefined,{maximumFractionDigits:2})}`:''}</div><p className="mt-2 text-sm text-blue-800">{estimate.rateOnly?t('每计费方。尚有每票操作费及其他费用待核实，填写体积和重量也不能视为完整总价。','Per chargeable CBM. Per-shipment handling and other charges need verification; this is not a total even with weight and volume.'):t(`按 ${estimate.quantity} ${estimate.unit==='container'?'箱':'计费方'}计算`,`Based on ${estimate.quantity} ${estimate.unit}`)}{estimate.container?` · ${estimate.container}`:''}{estimate.equipment?` · ${estimate.equipment}`:''}</p>{estimate.partial&&<div className="mt-3 rounded-lg bg-white/80 p-3 text-sm text-blue-900"><p className="font-semibold">{t('国内运输分段','Domestic freight segments')}: {estimate.pickupOriginCity||form.pol} → {estimate.receivingWarehouseCity||estimate.consolidationStation} → {estimate.consolidationStation}</p><p>{t('收货仓至铁路装箱站干线','Receiving warehouse to rail loading station')}: {estimate.receivingWarehouseCity||form.pol} → {estimate.consolidationStation} · {estimate.domesticLinehaulIncluded===false?t('同城无独立干线','No intercity linehaul'): `USD ${estimate.domesticLinehaul.toLocaleString(undefined,{maximumFractionDigits:2})}`}</p><p>{t('铁路段（含已知每票费）','Rail segment (confirmed shipment fee included)')}: USD {estimate.railwaySubtotal.toLocaleString(undefined,{maximumFractionDigits:2})}</p><p className="mt-2 text-xs font-semibold">{t('未包含：门点提货、境外清关及末端配送等费用。','Not included: origin pickup, destination clearance, last-mile delivery and applicable extras.')}</p></div>}{estimate.partial&&estimate.pickupDistance&&<div className="mt-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
- <strong>{t('本地提货距离估算（非国内干线）','Local pickup distance estimate (not intercity linehaul)')}</strong> · {estimate.pickupDistance.originCity||form.pol} → {estimate.pickupDistance.warehouseCity||estimate.consolidationStation}
- {Number.isFinite(estimate.pickupDistance.estimatedRoadKm)?` · ≈${estimate.pickupDistance.estimatedRoadKm} km`:''}
- <p className="mt-1">{estimate.pickupDistance.status==='likely_within'
- ?t('按提货地市中心至收货仓所在城市中心估算，预计在100公里内；实际仓库位置及公路里程需核实。','Estimated between pickup and receiving-warehouse city centres; likely within 100 km. Warehouse address and actual driving distance require confirmation.')
- :estimate.pickupDistance.status==='outside'
- ?t('提货地距该收货仓城市中心估算超过100公里，不套用本地提货阶梯价。','Estimated pickup distance to this receiving city exceeds 100 km; pickup tier not applied.')
- :t('距离无法可靠确定或接近100公里边界，提货价需人工核实。','Distance unknown or near the 100 km limit; pickup price requires verification.')}</p>
- </div>}{estimate.partial&&estimate.optionalPickup&&<div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-6 text-amber-900"><p className="font-semibold">{t('通用提货阶梯参考（未计入上方小计）','Generic pickup tier reference (not included above)')}: USD {estimate.optionalPickup.amount.toLocaleString(undefined,{maximumFractionDigits:2})} / {t('票','shipment')}</p><p>{estimate.optionalPickup.tier} · {t('市中心估算；实际仓库和公路里程须核实','City-centre estimate; actual warehouse and road distance must be verified')}</p></div>}{estimate.railSubtotal&&<p className="mt-2 text-sm text-blue-900">{t(`计费方 ${estimate.quantity.toLocaleString(undefined,{maximumFractionDigits:2})} × USD ${estimate.unitPrice.toLocaleString(undefined,{maximumFractionDigits:2})} + 每票已确认费用 USD ${estimate.shipmentFee.toLocaleString(undefined,{maximumFractionDigits:2})}`,`Chargeable CBM ${estimate.quantity.toLocaleString(undefined,{maximumFractionDigits:2})} × USD ${estimate.unitPrice.toLocaleString(undefined,{maximumFractionDigits:2})} + confirmed fee USD ${estimate.shipmentFee.toLocaleString(undefined,{maximumFractionDigits:2})}`)}</p>}{estimate.rateOnly&&estimate.railQty&&<p className="mt-1 text-xs text-blue-800">{t(`当前货量对应约 ${estimate.railQty.toLocaleString(undefined,{maximumFractionDigits:2})} 计费方，实际整票费用须加上另计费用后人工核实。`,`Estimated ${estimate.railQty.toLocaleString(undefined,{maximumFractionDigits:2})} chargeable CBM; total requires manual verification of additional fees.`)}</p>}<p className="mt-2 text-xs text-blue-800">{(resolvedScope||inferredScope(form.pol))==='door_to_station'?t('门点至站（提货费以明细为准）','Door to station (pickup subject to itemization)'):t('站到站','Station to station')}{estimate.validFrom?` · ${t('报价适用起','Rate from')} ${estimate.validFrom}`:''}{estimate.validUntil?` · ${t('有效至','Valid to')} ${estimate.validUntil}`:''}</p>{estimate.note&&form.containerType==='LCL'&&<p className="mt-3 rounded-lg bg-white/80 px-3 py-2 text-xs leading-6 text-blue-900">{estimate.note}</p>}{estimate.indicative&&<p className="mt-2 text-xs font-semibold text-amber-800">{t('参考价格，最终以订舱确认及正式报价为准。','Indicative rate; final price is subject to booking confirmation.')}</p>}</div>}
-   {(status==='error'||status==='restricted'||(status==='unmatched'&&!stationSuggestions.some(s=>(s.quotePlans||[]).length>0)))&&<p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-700">{status==='error'?t('暂时无法连接报价服务，可留下联系方式由人工报价。','The rate service is unavailable. Leave your contact for a manual quote.'):status==='restricted'?t('特殊货物或超过25方/7吨，暂不提供自动总价；请提交人工询盘。','Special cargo or over 25 CBM / 7 tonnes: automatic total withheld; request a quotation.'):t('暂未找到该条件的直接报价，请查看下方方案或提交询盘。','No direct rate found. Check the options below or send an inquiry.')}</p>}
-   {(status==='matched'||status==='unmatched')&&form.containerType==='FCL'&&stationSuggestions.length>0&&<div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-    <p className="font-semibold">{t('整柜运输方案及参考价格','FCL route options and indicative rates')}</p>
-    <p className="mt-1">{t('以下为可选运输方案及参考价格，具体服务和费用以订舱确认为准。','Available transport options and indicative prices; final services and charges are subject to booking confirmation.')}</p>
-    {(()=>{
-     return visiblePlans.length?<div className="mt-3 grid gap-2">
-      {visiblePlans.map((p,i)=><div key={p.rail_station+'-'+p.equipment+'-'+(p.loading_area||'')+'-'+i} className="rounded-lg border border-amber-200 bg-white p-3">
-       <div className="flex flex-wrap justify-between gap-2">
-        <strong>{form.pol} → {p.rail_station} → {form.pod} <span className="font-normal text-xs">· {p.container} {p.equipment==='SOC'&&(/租箱|container rental|container lease|箱租/i.test((p.covered_segments||[]).join(' ')))?t('整柜含箱价（COC报价口径）','Container-included FCL rate (COC-style quote)'):p.equipment==='SOC'?t('SOC · 租箱费请核实','SOC · verify container rental'):p.equipment==='COC'?'COC':p.equipment}</span></strong>
-        <strong className="text-base text-blue-800">USD {(Number(p.sale_reference_usd)*(Number(form.quantity)||1)).toLocaleString(undefined,{maximumFractionDigits:2})}</strong>
-       </div>
-       <div className="mt-1 text-xs text-slate-600">{p.estimate_status==='segment_covered'?t('方案参考价（以所列服务为准）','Indicative rate for the listed services'):t('部分费用待补，价格仅供参考','Some charges are not yet included')}
-       {' · '}{t('包含','Included')}: {(p.covered_segments||[]).join('、')||'—'}
-       {(p.missing_segments||[]).length>0&&<span className="block text-amber-800">{t('缺少','Missing')}: {p.missing_segments.join('、')}</span>}
-       {p.loading_area&&<span className="block">{t('工厂装货地区','Factory loading area')}: {p.loading_area} · {t('提空箱','Empty pickup')}: {p.empty_pickup_city||'—'}</span>}
-       </div>
-      </div>)}
-     </div>:<div className="mt-3 grid gap-2">
-      {stationSuggestions.slice(0,4).map(s=><p key={s.station+s.container+s.equipment} className="rounded-lg bg-white px-3 py-2">{form.pol} → {s.station} → {form.pod} · {s.container} {s.equipment} · {t('线路可询价，价格请联系确认','Route available; request a rate')}</p>)}
-     </div>;
-    })()}
-    <p className="mt-3 text-xs">{t('以上为参考价格。未列明费用、具体舱位和实际装箱要求请在订舱前确认。','Indicative rates only. Please confirm unlisted charges, space and cargo requirements before booking.')}</p>
+   {estimate&&<div className="rounded-xl bg-blue-50 p-5">
+    <div className="text-sm font-semibold text-blue-800">{estimate.rateOnly?t('每计费方单价（非总价）','Price per chargeable CBM (not a total)'):estimate.indicative?t('已授权参考价','Approved indicative price'):t('已发布运费','Published freight')}</div>
+    <div className="mt-1 text-3xl font-bold text-blue-950">{estimate.currency} {estimate.low.toLocaleString(undefined,{maximumFractionDigits:2})}{estimate.high!==estimate.low?'–'+estimate.high.toLocaleString(undefined,{maximumFractionDigits:2}):''}</div>
+    <p className="mt-2 text-sm text-blue-800">{estimate.rateOnly?t('填写体积和重量后才可算整票。','Enter volume and weight to calculate the shipment total.'):form.containerType==='FCL'?t(`按 ${estimate.quantity} × ${estimate.container} ${estimate.equipment} 计费`,`For ${estimate.quantity} × ${estimate.container} ${estimate.equipment}`):t(`按 ${estimate.quantity.toLocaleString()} 计费方`,`For ${estimate.quantity.toLocaleString()} chargeable CBM`)}</p>
+    {!estimate.rateOnly&&<p className="text-xs text-blue-800">{t('每票费已计入：','Shipment fee included: ')}{estimate.currency} {estimate.shipmentFee.toLocaleString()} · {t('最低运费（不含票费）：','Minimum freight before shipment fee: ')}{estimate.currency} {estimate.minimumCharge.toLocaleString()}</p>}
+    <p className="mt-2 text-xs text-blue-800">{resolvedScope==='door_to_station'?t('门到站','Door to station'):t('站到站：不含门点提货、报关、境外配送和未列明服务。','Station to station: pickup, customs, destination delivery and unlisted services excluded.')}</p>
+    <p className="text-xs text-blue-800">{t('有效期','Validity')}: {estimate.validFrom} {t('至','to')} {estimate.validUntil}</p>
    </div>}
+   {(status==='error'||status==='restricted'||status==='unmatched')&&<p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-700">{status==='error'?t('暂时无法连接报价服务，可留下联系方式由人工报价。','The rate service is unavailable. Leave your contact for a manual quote.'):status==='restricted'?t('特殊货物或超过25方/7吨，暂不提供自动总价；请提交人工询盘。','Special cargo or over 25 CBM / 7 tonnes: automatic total withheld; request a quotation.'):t('暂无符合这些条件的报价，可保存询价或请销售人工确认。','No rate matches these details. Save an inquiry or ask sales to confirm.')}</p>}
    {message&&<p role="status" className="mt-3 rounded-xl bg-slate-50 p-4 text-sm">{message}</p>}
   </div>
   {(contactOpen||status==='matched'||status==='unmatched')&&status!=='submitted'&&<form onSubmit={submit} className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+   <Link to="/account/inquiries" className="text-sm font-semibold text-blue-700 underline">{t('已有授权账号？在客户中心查看和跟进已有询价','Have an authorized account? View and follow existing inquiries in the customer centre')}</Link>
    <div className="grid gap-4 sm:grid-cols-2">{fields('name',t('联系人','Name'),{required:true,disabled:sending})}{fields('contact',t('邮箱或电话 / WhatsApp','Email or phone / WhatsApp'),{required:true,disabled:sending})}</div>
    <div className="grid gap-3 sm:grid-cols-2">
     <button type="submit" value="save" disabled={sending||Boolean(saved)} className="rounded-xl border border-blue-600 px-4 py-3 font-semibold text-blue-700 disabled:opacity-50">{saved?t('已保存','Saved'):t('保存询价','Save inquiry')}</button>
