@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import "./HeroRailBackground.css";
 
-const poster = "/assets/silk-road-night-poster.v1.webp";
-const mobilePoster = "/assets/silk-road-night-mobile.v1.webp";
-const film = "/assets/silk-road-night-hero.v1.mp4";
+const poster = "/assets/silk-road-night-poster.v2.webp";
+const mobilePoster = "/assets/silk-road-night-mobile.v2.webp";
+const film = "/assets/silk-road-night-hero.v2.mp4";
 
 export default function HeroRailBackground({ locale }) {
   const layer = useRef(null);
@@ -108,7 +108,7 @@ export default function HeroRailBackground({ locale }) {
       <div className="hero-rail-media" ref={layer} aria-hidden="true">
         <picture>
           <source media="(max-width: 767px)" srcSet={mobilePoster} />
-          <img src={poster} alt="" fetchPriority="high" decoding="async" width="1280" height="640" />
+          <img src={poster} alt="" fetchPriority="high" decoding="async" width="1440" height="600" />
         </picture>
         <video
           className={loaded ? "hero-rail-media__video is-ready" : "hero-rail-media__video"}
