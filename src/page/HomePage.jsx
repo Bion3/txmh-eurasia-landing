@@ -150,29 +150,29 @@ export default function HomePage({ locale = "en", text, changePage, staticBackgr
 
   return (
     <div className="bg-white text-gray-900">
-      <section
-        className="relative min-h-[430px] md:min-h-[560px] flex flex-col justify-center items-center text-center px-5 py-16 bg-cover bg-center bg-gray-800 text-white"
-      >
-        <HeroRailBackground staticBackground={staticBackground} />
-        <div className="relative z-10 w-full max-w-4xl">
-          <h1 className="mx-auto max-w-3xl text-4xl font-bold leading-tight md:text-6xl">
+      <section className="home-rail-hero bg-[#081827] text-center text-white">
+        <div className="hero-rail-stage">
+          <HeroRailBackground staticBackground={staticBackground} />
+        </div>
+        <div className="mx-auto max-w-6xl px-4 pb-9 pt-1 sm:px-6 md:pb-11">
+          <h1 className="mx-auto max-w-5xl text-[1.65rem] font-bold leading-tight sm:text-4xl lg:text-5xl">
             {copy.heroTitle}
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-white/90 md:text-xl">
+          <p className="mx-auto mt-2 max-w-3xl text-sm leading-relaxed text-slate-200 sm:text-base md:mt-3">
             {copy.heroSubtitle}
           </p>
-          <div className="mt-8 flex flex-col justify-center gap-4 sm:flex-row">
+          <div className="mt-4 flex flex-wrap justify-center gap-3 md:mt-5">
             <button
               type="button"
               onClick={() => changePage("quote")}
-              className="w-full rounded-xl bg-blue-600 px-8 py-4 text-lg font-semibold text-white transition-colors hover:bg-blue-700 sm:w-auto"
+              className="min-h-11 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 sm:px-7 sm:text-base"
             >
               {copy.primaryCta}
             </button>
             <button
               type="button"
               onClick={() => changePage("about")}
-              className="w-full rounded-xl border border-white/80 px-8 py-4 text-lg font-semibold text-white transition-colors hover:bg-white hover:text-gray-900 sm:w-auto"
+              className="min-h-11 rounded-xl border border-white/80 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white hover:text-gray-900 sm:px-7 sm:text-base"
             >
               {copy.secondaryCta}
             </button>
@@ -180,7 +180,7 @@ export default function HomePage({ locale = "en", text, changePage, staticBackgr
         </div>
       </section>
 
-      <section className="relative z-20 -mt-8 px-4 pb-8 md:-mt-10 lg:-mt-12"><Suspense fallback={<div className="mx-auto min-h-[440px] max-w-6xl rounded-2xl bg-white p-6 text-sm text-slate-600 shadow" role="status">{locale === "zh" ? "正在加载运费报价…" : "Loading freight quote…"}</div>}><PublicQuoteFlow locale={locale}/></Suspense></section>
+      <section className="relative z-20 -mt-4 px-4 pb-8 md:-mt-5"><Suspense fallback={<div className="mx-auto min-h-[440px] max-w-6xl rounded-2xl bg-white p-6 text-sm text-slate-600 shadow" role="status">{locale === "zh" ? "正在加载运费报价…" : "Loading freight quote…"}</div>}><PublicQuoteFlow locale={locale}/></Suspense></section>
 
       <section className="bg-white py-8 md:py-12">
         <h2 className="mb-6 text-center text-2xl font-semibold md:mb-8 md:text-3xl">{copy.networkTitle}</h2>

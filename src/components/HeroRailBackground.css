@@ -1,3 +1,7 @@
+.hero-rail-stage {
+  position: relative;
+  height: clamp(310px, min(39vw, 62vh), 620px);
+}
 .hero-rail-media,
 .hero-rail-scrim {
   position: absolute;
@@ -20,7 +24,7 @@
 .hero-rail-media__video {
   display: block;
   object-fit: cover;
-  object-position: center bottom;
+  object-position: center 60%;
 }
 .hero-rail-media__video {
   opacity: 0;
@@ -28,13 +32,14 @@
 }
 .hero-rail-media__video.is-ready { opacity: 1; }
 .hero-rail-scrim {
-  background: linear-gradient(180deg, rgba(2, 13, 25, .12), rgba(2, 13, 25, .35) 27%, rgba(2, 13, 25, .68) 54%, rgba(2, 13, 25, .48) 74%, rgba(2, 13, 25, .31)),
-    radial-gradient(ellipse at 50% 50%, rgba(0, 9, 20, .25), transparent 72%);
+  /* Blend the bottom of the picture into the separate caption, not over the train. */
+  background: linear-gradient(to bottom, transparent calc(100% - 24px), #081827 100%);
 }
 @media (max-width: 767px) {
-  .hero-rail-media img { object-position: center 66%; }
+  .hero-rail-stage { height: clamp(224px, 66vw, 330px); }
+  .hero-rail-media img { object-position: center 85%; }
   .hero-rail-scrim {
-    background: linear-gradient(180deg, rgba(3, 14, 26, .46), rgba(3, 14, 26, .64) 60%, rgba(3, 14, 26, .69));
+    background: linear-gradient(to bottom, transparent calc(100% - 28px), #081827 100%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
