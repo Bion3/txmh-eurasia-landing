@@ -10,7 +10,7 @@ import { trackAcquisitionPageView } from "./lib/acquisitionAttribution";
 
 const CustomerAccount = lazy(() => import("./page/CustomerAccount"));
 const AboutPage = lazy(() => import("./page/AboutPage"));
-const QuoteCalculator = lazy(() => import("./components/TMS/QuoteCalculator"));
+const PublicQuoteFlow = lazy(() => import("./components/PublicQuoteFlow"));
 const RouteIndexPage = lazy(() => import("./page/RouteIndexPage"));
 const RouteLandingPage = lazy(() => import("./page/RouteLandingPage"));
 const SelfServiceOrderPage = lazy(() => import("./page/SelfServiceOrderPage"));
@@ -175,7 +175,7 @@ export default function App() {
             path="/quote"
             element={
               <div className="max-w-7xl mx-auto px-4 md:px-6 py-12">
-                <QuoteCalculator locale={locale} mode="public" />
+                <PublicQuoteFlow locale={locale} />
               </div>
             }
           />

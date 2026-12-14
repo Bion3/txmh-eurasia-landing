@@ -48,6 +48,7 @@ export default function PublicQuoteFlow({locale='en'}) {
  },[]);
  const originMatches=originCitiesByArea(originArea).filter(city=>!form.pol.trim()||(city.includes(form.pol.trim())||englishLabel(city).toLowerCase().includes(form.pol.trim().toLowerCase()))).slice(0,30);
  const pricedRoutes=pricedDestinations.filter(r=>r.transport===(form.containerType==='FCL'?'fcl':'lcl'));
+ const manualOnly=!destinationsLoading&&!destinationsError&&pricedRoutes.length===0;
  // Station choices are navigational, not a promise that a rate is available.
  const pricedStops=[...new Set(pricedDestinations.map(r=>String(r.destination||'').trim()).filter(Boolean))]
   .sort((a,b)=>a.localeCompare(b,zh?'zh-CN':'en'));
@@ -167,7 +168,7 @@ export default function PublicQuoteFlow({locale='en'}) {
         </div>
       </div>
       <span className="text-xs font-normal text-slate-500" aria-live="polite">
-        {destinationsLoading?t('正在读取目的站…','Loading destinations…'):destinationsError?t('站点列表暂不可用，可手动填写','Station list unavailable; type a destination'):zh?'当前区域 '+areaStops.length+' 个目的站，也可手动输入其他站点':areaStops.length+' destinations in this region; other destinations may be typed'}
+        {destinationsLoading?t('正在读取目的站…','Loading destinations…'):destinationsError?t('站点列表暂不可用，可手动填写','Station list unavailable; type a destination'):manualOnly?t('该运输方式暂无在线价格，请填写目的站申请人工报价。','No online rates for this mode. Enter a destination to request a quote.'):zh?'当前区域 '+areaStops.length+' 个目的站，也可手动输入其他站点':areaStops.length+' destinations in this region; other destinations may be typed'}
       </span>
     </div>
     {form.containerType==='FCL'?
@@ -206,7 +207,7 @@ export default function PublicQuoteFlow({locale='en'}) {
    </div></details>
    {form.containerType==='LCL'&&checkLclCargoRestrictions(form).manualRequired&&<div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"><strong>{t('特殊货物：需要人工确认','Special cargo: manual review required')}</strong><ul className="mt-2 list-disc space-y-1 pl-5">{checkLclCargoRestrictions(form).notices.map((line,i)=><li key={i}>{zh?line:({bulkShipment:lclTermsEn[0],oversizePiece:lclTermsEn[2],excludedCargo:lclTermsEn[6],specialCargo:lclTermsEn[5]})[checkLclCargoRestrictions(form).reasons[i]]}</li>)}</ul></div>}
    {form.containerType==='LCL'&&<details className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><summary className="cursor-pointer text-sm font-medium text-slate-700">{t('拼箱运输须知（7条）','LCL shipping notes (7 points)')}</summary><ol className="mt-3 list-decimal space-y-2 pl-5 text-xs leading-6 text-slate-600">{(zh?lclTermsZh:lclTermsEn).map((term,i)=><li key={i}>{term}</li>)}</ol><p className="mt-2 text-xs text-slate-500">{t('超限与特殊货物需人工确认；商检、查验及额外作业费不包含在自动参考价中。','Oversize and special cargo require approval; inspections and extra handling are not included in automated reference rates.')}</p></details>}
-   <button disabled={status==='loading'||sending} className="w-full rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50">{status==='loading'?t('正在匹配报价…','Matching rates…'):t('查看价格','Check price')}</button>
+   <button disabled={status==='loading'||sending} className="w-full rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50">{status==='loading'?t('正在匹配报价…','Matching rates…'):manualOnly?t('申请人工报价','Request a quote'):t('查看价格','Check price')}</button>
    {status==='loading'&&<div role="status" aria-live="polite" className="mt-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900"><span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-600 border-t-transparent align-middle"/> <span className="ml-2">{loadingSeconds<4?t('正在查询已发布运费…','Checking published rates…'):loadingSeconds<10?t('正在核对费用组合，请稍候…','Verifying cost components, please wait…'):t('查询耗时较长，仍在处理，请勿重复点击。','This is taking longer than expected. Still working; please do not resubmit.')}</span><span className="ml-2 text-xs">{loadingSeconds}s</span></div>}
   </fieldset></form>
   <div aria-live="polite" className="mt-4">
