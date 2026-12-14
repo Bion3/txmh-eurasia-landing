@@ -1,4 +1,5 @@
 import React from "react";
+import HeroRailBackground from "../components/HeroRailBackground";
 import EurasiaMap from "../components/EurasiaMap";
 import PublicQuoteFlow from '../components/PublicQuoteFlow';
 
@@ -136,9 +137,8 @@ export default function HomePage({ locale = "en", text, changePage }) {
     <div className="bg-white text-gray-900">
       <section
         className="relative min-h-[430px] md:min-h-[560px] flex flex-col justify-center items-center text-center px-5 py-16 bg-cover bg-center bg-gray-800 text-white"
-        style={{ backgroundImage: "url('/hero-background.jpg')" }}
       >
-        <div className="absolute inset-0 bg-slate-950/55" aria-hidden="true" />
+        <HeroRailBackground locale={locale} />
         <div className="relative z-10 w-full max-w-4xl">
           <h1 className="mx-auto max-w-3xl text-4xl font-bold leading-tight md:text-6xl">
             {copy.heroTitle}
