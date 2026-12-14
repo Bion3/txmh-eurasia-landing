@@ -5,103 +5,82 @@ const poster = "/assets/silk-road-night-poster.v2.webp";
 const mobilePoster = "/assets/silk-road-night-mobile.v2.webp";
 const film = "/assets/silk-road-night-hero.v2.mp4";
 
-export default function HeroRailBackground({ locale }) {
+export default function HeroRailBackground({ staticBackground = false }) {
   const layer = useRef(null);
   const video = useRef(null);
-  const toggle = useRef(null);
-  const [desktop, setDesktop] = useState(false);
-  const [running, setRunning] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const zh = locale === "zh";
 
   useEffect(() => {
     const el = video.current;
+    if (staticBackground) {
+      el.pause();
+      setLoaded(false);
+      if (el.hasAttribute("src")) { el.removeAttribute("src"); el.load(); }
+      return;
+    }
+
     const wide = window.matchMedia("(min-width: 960px)");
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const connection = navigator.connection;
-    // Touch-capable Windows laptops are desktops, even with a coarse pointer.
     const handheld = navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    const eligible = () => wide.matches && !handheld;
-    let alive = true;
     let ready = false;
     let inView = true;
-    let intent = "auto";
-    let token = 0;
-    const pause = () => { token++; el.pause(); };
-
-    function start(manual = false) {
-      if (!alive || !eligible()) return;
-      if (!manual && (!inView || document.hidden || intent === "pause" ||
-        (intent === "auto" && (!ready || motion.matches || connection?.saveData)))) {
-        pause();
-        return;
-      }
-      if (!el.paused && !el.error) return;
-      el.defaultMuted = true;
-      el.muted = true;
-      if (!el.hasAttribute("src") || (manual && el.error)) {
-        setFailed(false);
-        el.src = film;
-        el.load();
-      }
-      if (el.error) return;
-      const current = ++token;
-      el.play().catch(() => { if (alive && current === token) setRunning(false); });
-    }
+    let active = true;
+    let idle = null;
 
     function sync() {
-      const enabled = eligible();
-      setDesktop(enabled);
-      if (enabled) start();
-      else {
-        pause();
-        setRunning(false);
+      if (!active) return;
+      if (!wide.matches || handheld || motion.matches || connection?.saveData) {
+        el.pause();
         setLoaded(false);
-        if (el.hasAttribute("src")) {
-          el.removeAttribute("src");
-          el.load();
-        }
+        if (el.hasAttribute("src")) { el.removeAttribute("src"); el.load(); }
+        return;
       }
+      if (!ready || !inView || document.hidden) { el.pause(); return; }
+      if (!el.paused) return;
+      el.defaultMuted = true;
+      el.muted = true;
+      if (!el.hasAttribute("src")) el.src = film;
+      if (!el.error) el.play().catch(() => {});
     }
 
-    // First paint gets the poster; this deadline avoids a never-ending wait
-    // for unrelated resources or for an idle callback.
-    const readyNow = () => { ready = true; sync(); };
-    const deadline = window.setTimeout(readyNow, document.readyState === "complete" ? 350 : 1250);
-    const onLoad = () => { window.clearTimeout(deadline); readyNow(); };
-    window.addEventListener("load", onLoad, { once: true });
+    function readyNow() { ready = true; sync(); }
+    const deadline = window.setTimeout(readyNow, 1800);
+    function afterPaint() {
+      if ("requestIdleCallback" in window) idle = window.requestIdleCallback(readyNow, { timeout: 950 });
+      else idle = window.setTimeout(readyNow, 350);
+    }
+    if (document.readyState === "complete") afterPaint();
+    else window.addEventListener("load", afterPaint, { once: true });
 
     const observer = "IntersectionObserver" in window && new IntersectionObserver(([entry]) => {
       inView = entry.isIntersecting;
-      if (inView) sync(); else pause();
+      sync();
     }, { threshold: 0.07 });
     observer?.observe?.(layer.current);
-    const onVisibility = () => { if (document.hidden) pause(); else sync(); };
-    toggle.current = () => {
-      if (!el.paused && !el.error) { intent = "pause"; pause(); }
-      else { intent = "play"; start(true); }
-    };
-
     wide.addEventListener("change", sync);
     motion.addEventListener("change", sync);
     connection?.addEventListener?.("change", sync);
-    document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("visibilitychange", sync);
     sync();
+
     return () => {
-      alive = false;
-      toggle.current = null;
+      active = false;
       window.clearTimeout(deadline);
-      window.removeEventListener("load", onLoad);
-      document.removeEventListener("visibilitychange", onVisibility);
+      if (idle !== null) {
+        if ("cancelIdleCallback" in window) window.cancelIdleCallback(idle);
+        else window.clearTimeout(idle);
+      }
+      window.removeEventListener("load", afterPaint);
+      document.removeEventListener("visibilitychange", sync);
       wide.removeEventListener("change", sync);
       motion.removeEventListener("change", sync);
       connection?.removeEventListener?.("change", sync);
       observer?.disconnect?.();
-      pause();
+      el.pause();
     };
-  }, []);
+  }, [staticBackground]);
 
   return (
     <>
@@ -119,20 +98,11 @@ export default function HeroRailBackground({ locale }) {
           preload="none"
           disablePictureInPicture
           tabIndex={-1}
-          onPlaying={() => { setLoaded(true); setRunning(true); setFailed(false); }}
-          onPause={() => setRunning(false)}
-          onError={() => { setFailed(true); setRunning(false); setLoaded(false); }}
+          onPlaying={() => setLoaded(true)}
+          onError={() => setLoaded(false)}
         />
       </div>
       <div className="hero-rail-scrim" aria-hidden="true" />
-      {desktop && (
-        <button className="hero-rail-toggle" type="button" onClick={() => toggle.current?.()}>
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
-            {running ? <path d="M4 3h3v10H4zm5 0h3v10H9z" /> : <path d="M5 3v10l8-5z" />}
-          </svg>
-          <span>{running ? (zh ? "暂停背景" : "Pause background") : failed ? (zh ? "重试播放背景" : "Retry background") : (zh ? "播放背景" : "Play background")}</span>
-        </button>
-      )}
     </>
   );
 }

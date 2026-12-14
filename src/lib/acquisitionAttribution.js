@@ -1,4 +1,3 @@
-import { isSupabaseConfigured, supabase } from "./supabaseClient";
 
 const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"];
 const CLICK_ID_KEYS = ["gclid", "fbclid", "msclkid"];
@@ -221,7 +220,7 @@ export async function trackAcquisitionPageView({ defaultSourceType = "website", 
     return existing;
   }
 
-  if (!isSupabaseConfigured || !supabase || !globalThis.crypto?.randomUUID) {
+  if (!import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_ANON_KEY || !globalThis.crypto?.randomUUID) {
     return null;
   }
 
@@ -242,6 +241,7 @@ export async function trackAcquisitionPageView({ defaultSourceType = "website", 
   });
   let recorded = false;
   try {
+    const { supabase } = await import("./supabaseClient");
     const { error } = await supabase.from("website_visits").insert([payload]);
     recorded = !error || error.code === "23505";
   } catch (error) {

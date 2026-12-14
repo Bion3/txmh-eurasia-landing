@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import Navbar from "./components/Navbar";
-import PublicAiAssistant from "./components/PublicAiAssistant";
+import PublicAiAssistantLauncher from "./components/PublicAssistantLauncher";
 import PublicConversionBar from "./components/PublicConversionBar";
 import HomePage from "./page/HomePage";
 import { i18n } from "./data/i18n";
@@ -106,6 +106,10 @@ function upsertCanonical(href) {
 
 export default function App() {
   const [locale, setLocale] = useState(() => localStorage.getItem("txmh_locale") || "en");
+  const [staticBackground, setStaticBackground] = useState(() => {
+    try { return localStorage.getItem("eurasiago:static-background") === "1"; }
+    catch { return false; }
+  });
   const navigate = useNavigate();
   const location = useLocation();
   const currentPage = currentPageFromPath(location.pathname);
@@ -142,6 +146,13 @@ export default function App() {
     setLocale((prev) => (prev === "zh" ? "en" : "zh"));
   };
 
+  const toggleBackgroundPreference = () => {
+    const next = !staticBackground;
+    setStaticBackground(next);
+    try { localStorage.setItem("eurasiago:static-background", next ? "1" : "0"); }
+    catch { /* Storage is optional. */ }
+  };
+
   const changePage = (page, options = {}) => {
     const pathname = options.path || pagePaths[page] || pagePaths.home;
     navigate(`${pathname}${options.search || ""}`);
@@ -166,7 +177,7 @@ export default function App() {
         <Routes>
           <Route
             path="/"
-            element={<HomePage locale={locale} text={text} changePage={changePage} />}
+            element={<HomePage locale={locale} text={text} changePage={changePage} staticBackground={staticBackground} />}
           />
           <Route path="/about" element={<AboutPage locale={locale} text={text} />} />
           <Route path="/routes" element={<RouteIndexPage locale={locale} changePage={changePage} />} />
@@ -189,12 +200,15 @@ export default function App() {
         </Routes>
       </Suspense>
 
-      <PublicAiAssistant locale={locale} />
+      <PublicAiAssistantLauncher locale={locale} />
       <PublicConversionBar locale={locale} />
 
       <footer className="mb-32 mt-10 border-t border-gray-200 bg-white md:mb-28">
         <div className="max-w-7xl mx-auto px-4 md:px-6 py-6 text-sm text-gray-500 flex flex-col sm:flex-row gap-3 sm:justify-between sm:items-center">
           <span>© 2026 EurasiaGo · Rail LCL · Europe Delivery</span>
+          {currentPage === "home" && <button type="button" onClick={toggleBackgroundPreference} aria-pressed={staticBackground} className="self-start text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-blue-700">
+            {locale === "zh" ? "减少背景动态效果" : "Reduce background motion"}
+          </button>}
           <div>
             <span>Contact: </span>
             <a href="mailto:Benjamin@eurasiago.com" className="hover:text-blue-600">

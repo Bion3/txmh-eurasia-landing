@@ -1,7 +1,22 @@
-import React from "react";
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import HeroRailBackground from "../components/HeroRailBackground";
-import EurasiaMap from "../components/EurasiaMap";
-import PublicQuoteFlow from '../components/PublicQuoteFlow';
+const EurasiaMap = lazy(() => import("../components/EurasiaMap"));
+const PublicQuoteFlow = lazy(() => import("../components/PublicQuoteFlow"));
+
+function DeferredHomeMap({ locale, ...props }) {
+  const target = useRef(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (!("IntersectionObserver" in window)) { setNear(true); return; }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { setNear(true); observer.disconnect(); }
+    }, { rootMargin: "160px 0px" });
+    observer.observe(target.current);
+    return () => observer.disconnect();
+  }, []);
+  const placeholder = <div className="mx-auto min-h-[630px] max-w-7xl rounded-2xl bg-slate-50 px-5 py-8 text-sm text-slate-600" role="status">{locale === "zh" ? "线路地图将在滚动到附近时加载。" : "The rail map loads as you approach it."}</div>;
+  return <div ref={target} data-home-network><Suspense fallback={placeholder}>{near ? <EurasiaMap locale={locale} {...props} /> : placeholder}</Suspense></div>;
+}
 
 const pageCopy = {
   zh: {
@@ -129,7 +144,7 @@ function laneQuoteSearch(lane) {
   return `?${params.toString()}`;
 }
 
-export default function HomePage({ locale = "en", text, changePage }) {
+export default function HomePage({ locale = "en", text, changePage, staticBackground }) {
   const copy = pageCopy[locale] || pageCopy.en;
   const services = text.home.services || [];
 
@@ -138,7 +153,7 @@ export default function HomePage({ locale = "en", text, changePage }) {
       <section
         className="relative min-h-[430px] md:min-h-[560px] flex flex-col justify-center items-center text-center px-5 py-16 bg-cover bg-center bg-gray-800 text-white"
       >
-        <HeroRailBackground locale={locale} />
+        <HeroRailBackground staticBackground={staticBackground} />
         <div className="relative z-10 w-full max-w-4xl">
           <h1 className="mx-auto max-w-3xl text-4xl font-bold leading-tight md:text-6xl">
             {copy.heroTitle}
@@ -165,11 +180,11 @@ export default function HomePage({ locale = "en", text, changePage }) {
         </div>
       </section>
 
-      <section className="relative z-20 -mt-8 px-4 pb-8 md:-mt-10 lg:-mt-12"><PublicQuoteFlow locale={locale}/></section>
+      <section className="relative z-20 -mt-8 px-4 pb-8 md:-mt-10 lg:-mt-12"><Suspense fallback={<div className="mx-auto min-h-[440px] max-w-6xl rounded-2xl bg-white p-6 text-sm text-slate-600 shadow" role="status">{locale === "zh" ? "正在加载运费报价…" : "Loading freight quote…"}</div>}><PublicQuoteFlow locale={locale}/></Suspense></section>
 
       <section className="bg-white py-8 md:py-12">
         <h2 className="mb-6 text-center text-2xl font-semibold md:mb-8 md:text-3xl">{copy.networkTitle}</h2>
-        <EurasiaMap text={text} locale={locale} onQuote={({origin,destination}) => changePage("quote", {search:`?${new URLSearchParams({...origin?{pol:origin}:{},pod:destination}).toString()}`})} />
+        <DeferredHomeMap text={text} locale={locale} onQuote={({origin,destination}) => changePage("quote", {search:`?${new URLSearchParams({...origin?{pol:origin}:{},pod:destination}).toString()}`})} />
       </section>
 
       <section className="py-16 text-center md:py-20">

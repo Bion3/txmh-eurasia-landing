@@ -4,10 +4,10 @@ import {getPublicQuoteEstimate} from '../api/publicQuotes';
 import {extractShipment,shipmentQuoteHref} from '../lib/assistantShipment';
 import {businessAnswer,isShipmentQuestion,quoteAnswer,readAssistantSession} from '../lib/businessAssistant';
 const storageKey='eurasiago:business-assistant';
-export default function PublicAiAssistant({locale='en'}){
+export default function PublicAiAssistant({locale='en', initialOpen=false}){
  const zh=locale==='zh',t=(a,b)=>zh?a:b,location=useLocation();
  const [initial]=useState(()=>{try{return readAssistantSession(sessionStorage.getItem(storageKey));}catch{return {shipment:{},messages:[]};}});
- const [open,setOpen]=useState(false),[input,setInput]=useState(''),[busy,setBusy]=useState(false),[shipment,setShipment]=useState(initial.shipment),[messages,setMessages]=useState(initial.messages);
+ const [open,setOpen]=useState(initialOpen),[input,setInput]=useState(''),[busy,setBusy]=useState(false),[shipment,setShipment]=useState(initial.shipment),[messages,setMessages]=useState(initial.messages);
  const ignoreUrl=useRef(false),locked=useRef(false),inputRef=useRef(null),logRef=useRef(null),launcherRef=useRef(null);
  useEffect(()=>{try{sessionStorage.setItem(storageKey,JSON.stringify({shipment,messages:messages.slice(-12)}));}catch{}},[shipment,messages]);
  useEffect(()=>{if(open)inputRef.current?.focus();},[open]);
