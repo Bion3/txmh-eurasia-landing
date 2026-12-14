@@ -20,7 +20,7 @@
 .hero-rail-media__video {
   display: block;
   object-fit: cover;
-  object-position: 50% 68%;
+  object-position: center bottom;
 }
 .hero-rail-media__video {
   opacity: 0;
@@ -56,6 +56,5 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hero-rail-media__video,
-  .hero-rail-toggle { display: none; }
+  .hero-rail-media__video { transition: none; }
 }
