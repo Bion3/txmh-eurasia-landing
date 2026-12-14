@@ -1,6 +1,8 @@
 .hero-rail-stage {
   position: relative;
-  height: clamp(310px, min(39vw, 62vh), 620px);
+  isolation: isolate;
+  --rail-stage-height: clamp(288px, min(41.667vw, 78svh), 650px);
+  height: var(--rail-stage-height);
 }
 .hero-rail-media,
 .hero-rail-scrim {
@@ -23,8 +25,8 @@
 .hero-rail-media img,
 .hero-rail-media__video {
   display: block;
-  object-fit: cover;
-  object-position: center 60%;
+  object-fit: contain;
+  object-position: center top;
 }
 .hero-rail-media__video {
   opacity: 0;
@@ -32,15 +34,74 @@
 }
 .hero-rail-media__video.is-ready { opacity: 1; }
 .hero-rail-scrim {
-  /* Blend the bottom of the picture into the separate caption, not over the train. */
-  background: linear-gradient(to bottom, transparent calc(100% - 24px), #081827 100%);
+  background: linear-gradient(to bottom, transparent 58%, rgb(8 24 39 / 8%) 63%, rgb(8 24 39 / 55%) 76%, #081827 100%);
+}
+.hero-rail-title {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  bottom: 10%;
+  padding-inline: clamp(1rem, 4vw, 3rem);
+  text-shadow: 0 2px 14px rgb(1 10 23 / 85%);
+}
+.hero-rail-title::before {
+  content: "";
+  display: block;
+  width: 2.1rem;
+  height: 2px;
+  margin: 0 auto .65rem;
+  border-radius: 8px;
+  background: #e4b67b;
+  box-shadow: 0 1px 12px rgb(3 15 25 / 80%);
+}
+.hero-rail-title h1 {
+  max-width: 34ch;
+  margin: 0 auto;
+  font-size: clamp(1.65rem, 3.15vw, 3.15rem);
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.hero-rail-title:lang(zh) h1 { letter-spacing: .045em; }
+.hero-rail-title p {
+  max-width: 52ch;
+  margin: .55rem auto 0;
+  font-size: clamp(.81rem, 1.16vw, 1.0625rem);
+  line-height: 1.48;
+  font-weight: 500;
+  letter-spacing: .01em;
+  color: #e8eff6;
+  text-wrap: balance;
+}
+@media (min-width: 1561px), (min-width: 768px) and (min-aspect-ratio: 2/1) {
+  .hero-rail-media img,
+  .hero-rail-media__video {
+    --rail-edge: max(0px, calc((100% - var(--rail-stage-height) * 2.4) / 2));
+    mask-image: linear-gradient(to right, transparent var(--rail-edge), #000 calc(var(--rail-edge) + 12px), #000 calc(100% - var(--rail-edge) - 12px), transparent calc(100% - var(--rail-edge)));
+  }
+  .hero-rail-media::before {
+    content: "";
+    position: absolute;
+    inset: -18px;
+    background: linear-gradient(rgb(5 20 35 / 40%), #0a1c29), url('/assets/silk-road-night-poster.v3.webp') center / cover;
+    filter: blur(18px);
+  }
 }
 @media (max-width: 767px) {
-  .hero-rail-stage { height: clamp(224px, 66vw, 330px); }
-  .hero-rail-media img { object-position: center 85%; }
+  .hero-rail-stage { height: clamp(214px, 64vw, 440px); }
+  .hero-rail-media img { object-fit: cover; object-position: left top; }
+  .hero-rail-title { bottom: 9%; }
+  .hero-rail-title::before { width: 1.45rem; margin-bottom: .48rem; }
+  .hero-rail-title p { margin-top: .38rem; }
   .hero-rail-scrim {
-    background: linear-gradient(to bottom, transparent calc(100% - 28px), #081827 100%);
+    background: linear-gradient(to bottom, transparent 48%, rgb(8 24 39 / 45%) 66%, rgb(8 24 39 / 80%) 87%, #081827 100%);
   }
+}
+@media (max-width: 359px) {
+  .hero-rail-title { bottom: 7%; padding-inline: .65rem; }
+  .hero-rail-title h1 { font-size: 1.36rem; letter-spacing: -.025em; }
+  .hero-rail-title p { font-size: .75rem; line-height: 1.32; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-rail-media__video { transition: none; }

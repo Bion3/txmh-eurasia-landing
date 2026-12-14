@@ -153,15 +153,13 @@ export default function HomePage({ locale = "en", text, changePage, staticBackgr
       <section className="home-rail-hero bg-[#081827] text-center text-white">
         <div className="hero-rail-stage">
           <HeroRailBackground staticBackground={staticBackground} />
+          <div className="hero-rail-title" lang={locale}>
+            <h1>{copy.heroTitle}</h1>
+            <p>{copy.heroSubtitle}</p>
+          </div>
         </div>
-        <div className="mx-auto max-w-6xl px-4 pb-9 pt-1 sm:px-6 md:pb-11">
-          <h1 className="mx-auto max-w-5xl text-[1.65rem] font-bold leading-tight sm:text-4xl lg:text-5xl">
-            {copy.heroTitle}
-          </h1>
-          <p className="mx-auto mt-2 max-w-3xl text-sm leading-relaxed text-slate-200 sm:text-base md:mt-3">
-            {copy.heroSubtitle}
-          </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-3 md:mt-5">
+        <div className="mx-auto max-w-6xl px-4 pb-9 sm:px-6 md:pb-10">
+          <div className="flex flex-wrap justify-center gap-3">
             <button
               type="button"
               onClick={() => changePage("quote")}
