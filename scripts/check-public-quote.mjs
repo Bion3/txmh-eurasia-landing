@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {beijingQuoteDate,estimatePublishedQuote as estimate} from '../src/lib/publicQuotePricing.js';
+import {publishedOptions,beijingQuoteDate,estimatePublishedQuote as estimate} from '../src/lib/publicQuotePricing.js';
 import {checkLclCargoRestrictions} from '../src/lib/lclQuoteRestrictions.js';
 const today='2026-12-10', date={valid_from:'2026-12-01',valid_until:'2026-12-31'};
 const fcl={id:'test-coc',origin:'郑州',destination:'华沙',transport:'fcl',service_scope:'port_to_port',container:'40HQ',equipment:'COC',currency:'USD',unit_price_low:9000,unit_price_high:9000,minimum_charge:0,shipment_fee:150,status:'active',...date};
@@ -47,3 +47,7 @@ assert.match(ui,/restrictions.manualRequired/);
 assert.match(ui,/to="\/account\/inquiries"/);
 assert.match(ui,/createPublic\(pendingPayload.current,\{notify:false\}\)/);
 console.log('20 FCL/LCL match cases and publication, scope, restrictions and inquiry boundaries passed.');
+
+const options=publishedOptions(f,[fcl,soc,{...fcl,id:'other',status:'indicative',unit_price_low:8000,unit_price_high:8000}],today).options;
+assert.deepEqual(options.map(o=>[o.quoteId,o.low,o.indicative]),[['other',16150,true],['test-coc',18150,false]]);
+assert.equal(publishedOptions(f,[soc],today),null);

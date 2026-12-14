@@ -1,5 +1,5 @@
 import { isSupabaseConfigured, publicSupabase as supabase } from '../lib/supabaseClient';
-import { estimatePublishedQuote, normalizePublishedPlace } from '../lib/publicQuotePricing';
+import { publishedOptions, normalizePublishedPlace } from '../lib/publicQuotePricing';
 import { withRequestDeadline } from '../lib/requestDeadline';
 
 async function loadPublishedRoutes(transport,origin,destination) {
@@ -13,7 +13,7 @@ async function loadPublishedRoutes(transport,origin,destination) {
 
 export async function getPublicQuoteEstimate(form) {
  const rows=await loadPublishedRoutes(form.containerType==='FCL'?'fcl':'lcl',normalizePublishedPlace(form.pol),normalizePublishedPlace(form.pod));
- return estimatePublishedQuote(form,rows);
+ return publishedOptions(form,rows);
 }
 
 export async function getPricedDestinationChoices() {

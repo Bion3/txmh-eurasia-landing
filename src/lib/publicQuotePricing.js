@@ -230,3 +230,10 @@ export function estimateLocalStationLcl(form,railRows){
   missingCosts:['门点提货和实际收货仓位置待确认','目的地服务和未包含的附加费用'],
   note:'按同城集货站的已确认铁路运费试算；同城城市中心距离并非实际仓库路程，门点提货须确认。'};
 }
+
+export function publishedOptions(form,rows,today=beijingQuoteDate()){
+ if(form.containerType!=='FCL')return estimatePublishedQuote(form,rows,today);
+ const options=rows.map(row=>estimatePublishedQuote(form,[row],today)).filter(Boolean)
+  .sort((a,b)=>a.low-b.low||String(a.quoteId).localeCompare(String(b.quoteId)));
+ return options.length?{...options[0],options}:null;
+}
