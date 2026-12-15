@@ -178,12 +178,12 @@ export default function HomePage({ locale = "en", text, changePage, staticBackgr
         </div>
       </section>
 
-      <section className="relative z-20 -mt-4 px-4 pb-8 md:-mt-5"><Suspense fallback={<div className="mx-auto min-h-[440px] max-w-6xl rounded-2xl bg-white p-6 text-sm text-slate-600 shadow" role="status">{locale === "zh" ? "正在加载运费报价…" : "Loading freight quote…"}</div>}><PublicQuoteFlow locale={locale}/></Suspense></section>
-
       <section className="bg-white py-8 md:py-12">
         <h2 className="mb-6 text-center text-2xl font-semibold md:mb-8 md:text-3xl">{copy.networkTitle}</h2>
         <DeferredHomeMap text={text} locale={locale} onQuote={({origin,destination}) => changePage("quote", {search:`?${new URLSearchParams({...origin?{pol:origin}:{},pod:destination}).toString()}`})} />
       </section>
+
+      <section className="relative z-20 px-4 pb-8 pt-2 md:pt-4"><Suspense fallback={<div className="mx-auto min-h-[440px] max-w-6xl rounded-2xl bg-white p-6 text-sm text-slate-600 shadow" role="status">{locale === "zh" ? "正在加载运费报价…" : "Loading freight quote…"}</div>}><PublicQuoteFlow locale={locale}/></Suspense></section>
 
       <section className="py-16 text-center md:py-20">
         <h2 className="mb-12 text-3xl font-semibold">{copy.whyTitle}</h2>
