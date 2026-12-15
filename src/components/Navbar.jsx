@@ -22,22 +22,17 @@ export default function Navbar({ locale, text, currentPage, toggleLocale }) {
 
   return (
     <header className="sticky top-0 z-50 bg-white/90 backdrop-blur border-b border-gray-200">
-      <div className="max-w-7xl mx-auto px-4 md:px-6 py-3 flex items-center justify-between">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 py-3 flex items-center justify-between">
         <Link
           to="/"
-          className="flex items-center gap-3 text-left"
+          className="flex shrink-0 flex-col items-start text-left"
           onClick={() => setIsMenuOpen(false)}
         >
-          <span className="w-10 h-10 rounded-2xl bg-blue-500 text-white flex items-center justify-center font-bold">
-            EG
-          </span>
-          <span>
-            <span className="block font-bold text-gray-900">EurasiaGo</span>
-            <span className="block text-xs text-gray-500">Rail LCL & Logistics</span>
-          </span>
+          <img src="/assets/eurasiago-02a-2-logo.svg" alt="Eurasiago" width="480" height="135" className="block h-auto w-[5.75rem] sm:w-32" />
+          <span className="pl-1 text-[10px] leading-3 text-gray-500 sm:text-xs">Rail LCL &amp; Logistics</span>
         </Link>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1 sm:gap-3">
           <nav className="hidden lg:flex items-center gap-2" aria-label="Primary navigation">
             {navItems.map((item) => (
               <NavLink
@@ -58,7 +53,7 @@ export default function Navbar({ locale, text, currentPage, toggleLocale }) {
               onClick={() => setIsAccountOpen((open) => !open)}
               aria-expanded={isAccountOpen}
               aria-haspopup="menu"
-              className="shrink-0 rounded-xl bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition whitespace-nowrap"
+              className="shrink-0 rounded-xl bg-blue-600 px-2 sm:px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-blue-700 transition whitespace-nowrap"
             >
               {locale === "zh" ? "客户登录 / 账户" : "Sign in / Account"}
             </button>
@@ -76,7 +71,7 @@ export default function Navbar({ locale, text, currentPage, toggleLocale }) {
           <button
             type="button"
             onClick={toggleLocale}
-            className="px-3 py-2 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-100 transition"
+            className="px-2 sm:px-3 py-2 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-100 transition"
           >
             {locale === "zh" ? "EN" : "中文"}
           </button>

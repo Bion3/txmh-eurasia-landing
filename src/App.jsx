@@ -205,7 +205,10 @@ export default function App() {
 
       <footer className="mb-32 mt-10 border-t border-gray-200 bg-white md:mb-28">
         <div className="max-w-7xl mx-auto px-4 md:px-6 py-6 text-sm text-gray-500 flex flex-col sm:flex-row gap-3 sm:justify-between sm:items-center">
-          <span>© 2026 EurasiaGo · Rail LCL · Europe Delivery</span>
+          <div>
+            <img src="/assets/eurasiago-02a-2-logo.svg" alt="" width="480" height="135" loading="lazy" className="mb-1 block h-auto w-28" />
+            <span>© 2026 EurasiaGo · Rail LCL · Europe Delivery</span>
+          </div>
           {currentPage === "home" && <button type="button" onClick={toggleBackgroundPreference} aria-pressed={staticBackground} className="self-start text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-blue-700">
             {locale === "zh" ? "减少背景动态效果" : "Reduce background motion"}
           </button>}
