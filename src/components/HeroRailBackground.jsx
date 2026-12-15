@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import "./HeroRailBackground.css";
 
-const poster = "/assets/silk-road-night-poster.v3.webp";
-const mobilePoster = "/assets/silk-road-night-mobile.v4.webp";
-const film = "/assets/silk-road-night-hero.v4.mp4";
+const poster = "/assets/silk-road-night-poster.v5.webp";
+const mobilePoster = "/assets/silk-road-night-mobile.v5.webp";
+const film = "/assets/silk-road-night-hero.v5.mp4";
 
 export default function HeroRailBackground({ staticBackground = false }) {
   const layer = useRef(null);

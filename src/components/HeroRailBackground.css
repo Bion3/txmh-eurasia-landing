@@ -84,7 +84,7 @@
     content: "";
     position: absolute;
     inset: -18px;
-    background: linear-gradient(rgb(5 20 35 / 40%), #0a1c29), url('/assets/silk-road-night-poster.v3.webp') center / cover;
+    background: linear-gradient(rgb(5 20 35 / 40%), #0a1c29), url('/assets/silk-road-night-poster.v5.webp') center / cover;
     filter: blur(18px);
   }
 }
