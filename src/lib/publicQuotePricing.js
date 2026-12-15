@@ -60,6 +60,7 @@ export function estimatePublishedQuote(form, rows, today = beijingQuoteDate()) {
       quantity: null,
       unit: 'chargeable CBM',
       rateOnly: true,
+      bookingReview:quote.rate_only===true&&quote.status==='indicative',
       indicative:quote.status==='indicative',
       validFrom:quote.valid_from,
       railQty:Number.isFinite(volume)&&volume>0&&Number.isFinite(weight)&&weight>0?quantity:null,
@@ -232,8 +233,8 @@ export function estimateLocalStationLcl(form,railRows){
 }
 
 export function publishedOptions(form,rows,today=beijingQuoteDate()){
- if(form.containerType!=='FCL')return estimatePublishedQuote(form,rows,today);
- const options=rows.map(row=>estimatePublishedQuote(form,[row],today)).filter(Boolean)
-  .sort((a,b)=>a.low-b.low||String(a.quoteId).localeCompare(String(b.quoteId)));
+ if(!['FCL','LCL'].includes(form.containerType))return null;
+ const options=(rows||[]).map(row=>estimatePublishedQuote(form,[row],today)).filter(Boolean)
+  .sort((a,b)=>Number(a.rateOnly)-Number(b.rateOnly)||a.low-b.low||String(a.quoteId).localeCompare(String(b.quoteId)));
  return options.length?{...options[0],options}:null;
 }

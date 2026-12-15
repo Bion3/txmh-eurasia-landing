@@ -25,10 +25,12 @@ export function quoteAnswer(result,shipment,locale='en'){
  if(!result)return route+(zh?'：当前查询范围未匹配到售价。可明确输入“拼箱”或“整柜 40HQ”修正类型，或点击下方报价表核对服务范围并转人工。':': No published rate matched this scope. Specify LCL or FCL 40HQ to change the type, or check the scope in the quote / sales form below.');
  const label=result.rateOnly?(zh?'参考单价':'Indicative unit rate'):result.partial?(zh?'已知费用小计（非全程总价）':'Known charges subtotal (not all-in)'):(zh?'参考运费':'Indicative freight');
  let reply=route+'\n'+label+': '+result.currency+' '+Number(result.low).toFixed(2)+'–'+Number(result.high).toFixed(2);
- if(result.rateOnly)reply+=zh?' /计费方。请补充体积和毛重以核算。':' / chargeable CBM. Add volume and gross weight for calculation.';
+ if(result.bookingReview)reply+=zh?' /计费方，非整票报价。附加费及订舱条件需另行确认。':' / chargeable CBM only, not a shipment total. Confirm surcharges and booking terms.';
+ else if(result.rateOnly)reply+=zh?' /计费方。请补充体积和毛重以核算。':' / chargeable CBM. Add volume and gross weight for calculation.';
  if(!result.rateOnly&&shipment.containerType==='LCL'&&Number(result.quantity)>0)reply+='\n'+(zh?'铁路计费方：':'Rail chargeable CBM: ')+result.quantity;
  if(result.domesticLinehaulIncluded)reply+='\n'+(zh?'费用组合：国内干线 '+result.currency+' '+Number(result.domesticLinehaul).toFixed(2)+' + 铁路及已确认固定费 '+result.currency+' '+Number(result.railwaySubtotal).toFixed(2):'Includes domestic linehaul '+result.currency+' '+Number(result.domesticLinehaul).toFixed(2)+' + rail and confirmed fixed charges '+result.currency+' '+Number(result.railwaySubtotal).toFixed(2));
  if(result.missingCosts?.length)reply+='\n'+(zh?'待确认 / 未含：'+result.missingCosts.join('；'):'Pickup, destination services and other excluded charges require confirmation in the quote form.');
+ if(result.options?.length>1)reply+='\n'+(zh?'此线路共有 '+result.options.length+' 个匹配方案，完整方案请看报价表。':'There are '+result.options.length+' matching options. See the quote form for all of them.');
  if(result.validUntil)reply+='\n'+(zh?'报价有效期至：':'Valid until: ')+result.validUntil;
  return reply+'\n'+(zh?'完整计价范围、提货参考费、附加费及有效期，请进入报价表核对。最终价格需业务确认。':'Open the quote form to review scope, pickup references, extras and validity. Final rates require confirmation.');
 }

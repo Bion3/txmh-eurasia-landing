@@ -51,3 +51,12 @@ console.log('20 FCL/LCL match cases and publication, scope, restrictions and inq
 const options=publishedOptions(f,[fcl,soc,{...fcl,id:'other',status:'indicative',unit_price_low:8000,unit_price_high:8000}],today).options;
 assert.deepEqual(options.map(o=>[o.quoteId,o.low,o.indicative]),[['other',16150,true],['test-coc',18150,false]]);
 assert.equal(publishedOptions(f,[soc],today),null);
+
+const lclReference={...lcl,id:'lcl-reference',unit_price_low:135,unit_price_high:135,status:'indicative',rate_only:true};
+const lclOptions=publishedOptions(l,[lclReference,lcl],today).options;
+assert.deepEqual(lclOptions.map(x=>[x.quoteId,x.low,x.rateOnly]),[['test-lcl',452,false],['lcl-reference',135,true]]);
+assert.equal(lclOptions[1].bookingReview,true);
+assert.equal(lclOptions[1].quantity,null);
+assert.equal(publishedOptions({...l,volume:-1},[lclReference,lcl],today),null);
+assert.match(ui,/estimate.bookingReview/);
+console.log('Verified mixed LCL options with reference-only rates and no automatic shipment total.');
